@@ -8,12 +8,12 @@ KatNet maps curved-detector helical projection data and vendor image-grid coordi
   <img src="docs/assets/katnet_3d_cinema.gif" alt="KatNet 3D volumetric helical CT showcase (real public clinical volume)" width="96%"/>
 </p>
 
-## Interactive Offline Demos
+## Interactive Demos
 
-Single-file HTML demos (zero external dependencies — download and open in any browser):
+Try live at **[katnet.musetee.org](https://katnet.musetee.org)** (or download either single-file HTML for offline viewing):
 
-- **[docs/katnet_3d_cinema_interactive.html](docs/katnet_3d_cinema_interactive.html)** — 60 FPS WebGL 3D glass torso & real clinical axial CT slice viewer with live 32-knot Hilbert equalizer blend, laser slice slider, and resizable split view.
-- **[docs/katnet_geometry_playground.html](docs/katnet_geometry_playground.html)** — 3D helical trajectory, exact PI-line `[s_b(x), s_t(x)]` bisection solver, synced κ-plane / Tam–Danielsson window inspector, and clickable `CF1–CF6` pipeline.
+- **3D Clinical CT Equalizer** — [Live Demo](https://katnet.musetee.org/3d) · [Offline HTML](docs/katnet_3d_cinema_interactive.html): 60 FPS WebGL 3D glass torso & real public axial CT viewer with live 32-knot Hilbert equalizer blend, laser slice slider, and resizable split view.
+- **Helical Geometry Playground** — [Live Demo](https://katnet.musetee.org/geometry) · [Offline HTML](docs/katnet_geometry_playground.html): 3D helical trajectory, exact PI-line `[s_b(x), s_t(x)]` bisection solver, synced κ-plane / Tam–Danielsson window inspector, and clickable `CF1–CF6` pipeline.
 
 ## Quick Start
 

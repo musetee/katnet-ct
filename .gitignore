@@ -30,3 +30,6 @@ examples
 archiv_algorithms
 ldct-benchmark
 .pytest_cache
+
+# Cloudflare Static Assets build output
+dist/
