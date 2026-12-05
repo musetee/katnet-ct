@@ -158,7 +158,7 @@ void main(){
   vec4 wp = uModel * vec4(aPos, 1.0);
   vWorld = wp.xyz;
   vNorm = normalize(mat3(uModel) * aNorm);
-  gl_Position = uMVP * wp;
+  gl_Position = uMVP * vec4(aPos, 1.0);
 }`;
 
 const fsSrc = `
