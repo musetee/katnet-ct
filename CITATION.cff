@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use KatNet in your research, please cite the accompanying manuscript."
+title: "KatNet: A Differentiable Katsevich Reconstruction Framework for Real Helical CT Projection Data"
+type: software
+repository-code: "https://github.com/musetee/katnet-ct"
+license: Apache-2.0
+authors:
+  - family-names: Yang
+    given-names: Zeyu
+    affiliation: "Computer Assisted Clinical Medicine, Medical Faculty Mannheim, Heidelberg University, Mannheim, Germany"
+  - family-names: Liu
+    given-names: Hexu
+    affiliation: "Computer Assisted Clinical Medicine, Medical Faculty Mannheim, Heidelberg University, Mannheim, Germany"
+  - family-names: Xu
+    given-names: Qizhe
+    affiliation: "Computer Assisted Clinical Medicine, Medical Faculty Mannheim, Heidelberg University, Mannheim, Germany"
+  - family-names: Zöllner
+    given-names: Frank G.
+    affiliation: "Computer Assisted Clinical Medicine, Medical Faculty Mannheim, Heidelberg University, Mannheim, Germany"
+preferred-citation:
+  type: article
+  title: "KatNet: A Differentiable Katsevich Reconstruction Framework for Real Helical CT Projection Data"
+  authors:
+    - family-names: Yang
+      given-names: Zeyu
+    - family-names: Liu
+      given-names: Hexu
+    - family-names: Xu
+      given-names: Qizhe
+    - family-names: Zöllner
+      given-names: Frank G.
+  journal: "Physics in Medicine & Biology"
+  status: submitted
+  year: 2026

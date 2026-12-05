@@ -1,0 +1,6 @@
+parameter,value,note
+detector_col_offset,0,header centre
+detector_row_offset,0,
+x_index_offset,1,
+y_index_offset,1,
+z_index_offset,1,

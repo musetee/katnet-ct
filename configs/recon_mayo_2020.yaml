@@ -1,0 +1,21 @@
+# Shared recon_all.py arguments. Use YAML names with underscores; they are
+# converted to command-line names such as output_dir -> --output-dir.
+# python -m KatNet.baseline.recon_batch --config configs\recon_mayo_2020.yaml --log-level INFO
+defaults:
+  output_dir: outputs
+  device: cuda:0
+  filter_name: none
+  no_hu_calibration: false
+  save_dicom: true
+  projection_downsample_factor: 1  # Supported examples: 1, 2, 4, 8, 16, 32.
+  stream_filtering: false
+  z_chunk_size: 4
+
+cases:
+  - case_name: C001
+    proj_folder: 'data\mayo\C001\01-31-2022-NA-NA-49153\1.000000-Full Dose Projections-31861'
+    img_folder: 'data\mayo\C001\02-04-2022-NA-NA-00775\304.000000-Full Dose Images-32775'
+    report_subfolder: C001\fd_report
+    dicom_subfolder: C001\fd
+    methods: [katsevich, fdk, rebin]
+
