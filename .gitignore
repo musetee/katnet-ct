@@ -30,3 +30,5 @@ examples
 archiv_algorithms
 ldct-benchmark
 .pytest_cache
+# Track README showcase images
+!docs/assets/*.png
