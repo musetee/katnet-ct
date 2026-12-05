@@ -1,0 +1,39 @@
+# Run from the repository root with:
+# python -m KatNet.train.plot_learned_components --config KatNet/train/plot_learned_components.example.yaml
+
+# Relative paths are resolved from this YAML file.
+checkpoint: ../../outputs/katnet/experiment2_katnet_learnable/cf1_filter_liver/ckpt/filter_adapter_best.pt
+output_directory: ../../helical_recon_journal/figures
+
+cf1_kernel:
+  output_file: cf1_kernel.pdf
+  decimal_places: 4
+  annotation_font_size: 10
+  axis_font_size: 12
+  tick_font_size: 10
+  colorbar_font_size: 10
+  figure_size: [6.5, 5.5]
+  dpi: 300
+  colormap: coolwarm
+  # null selects a symmetric range from the largest absolute coefficient.
+  color_limit: null
+  show_colorbar: true
+  transparent: false
+
+filter:
+  output_file: 03_results_learned_filter.pdf
+  samples: 1025
+  # Add any fixed CF4 windows to compare with the original and learned curves.
+  # Examples: [none, hann, hamming, shepp-logan, blackman, nuttall]
+  comparison_windows: ["blackman", "nuttall"]
+  font_size: 12
+  legend_font_size: 11
+  line_width: 2.2
+  figure_size: [6.5, 4.5]
+  dpi: 300
+  show_grid: true
+  transparent: false
+  original_label: no window
+  learned_label: learned
+  original_color: "#555555"
+  learned_color: "#F527E4"

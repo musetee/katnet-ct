@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KatNet · 螺旋锥束 CT 精确重建（PI-line &amp; κ-plane）3D 交互几何沙盒</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: #0f1629;
+    --panel-2: #151f38;
+    --border: #243252;
+    --text: #e6edf7;
+    --muted: #8ea1c2;
+    --helix: #38bdf8;
+    --pi: #34d399;
+    --kappa: #f59e0b;
+    --td: #a78bfa;
+    --danger: #f43f5e;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 20px 24px 48px; }
+
+  .hero {
+    background: radial-gradient(1100px 320px at 14% -20%, rgba(56,189,248,0.16), transparent 60%),
+                radial-gradient(900px 280px at 86% -10%, rgba(245,158,11,0.15), transparent 55%),
+                var(--panel);
+    border: 1px solid var(--border); border-radius: 18px; padding: 20px 24px;
+    box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .hero-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  h1 { margin: 0 0 6px; font-size: 24px; }
+  .subtitle { margin: 0; color: var(--muted); font-size: 13.8px; max-width: 850px; }
+
+  .icards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  @media (max-width: 1080px) { .icards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 620px) { .icards { grid-template-columns: 1fr; } }
+  .ic {
+    background: rgba(15, 22, 41, 0.9); border: 1px solid #24355a; border-radius: 12px;
+    padding: 10px 12px; font-size: 12.3px;
+  }
+  .ic-t { font-weight: 700; margin-bottom: 4px; font-size: 12.7px; }
+  .ic p { margin: 0; color: #cbd5e1; }
+  .ic strong { color: #fff; }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 16px;
+  }
+  .card-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    margin: 0 0 11px; font-size: 15px; font-weight: 700;
+  }
+  .card-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+  /* Top Mode & Mute Bar */
+  .bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 11px 15px; margin-bottom: 16px;
+  }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .pbtn {
+    background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
+    padding: 7px 13px; border-radius: 9px; font-size: 12.6px; font-weight: 700; cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .pbtn:hover { color: #fff; border-color: #3f588a; }
+  .pbtn.active {
+    color: #06101d; background: linear-gradient(135deg, #38bdf8, #34d399); border-color: transparent;
+  }
+  .pbtn.active-amber {
+    color: #07101d; background: linear-gradient(135deg, #f59e0b, #fcd34d); border-color: transparent;
+  }
+  .mute-btn {
+    padding: 7px 13px; border-radius: 999px; font-size: 12.4px; font-weight: 700; cursor: pointer;
+    border: 1.5px solid;
+  }
+  .mute-btn.exact { background: rgba(52,211,153,0.13); color: #6ee7b7; border-color: rgba(52,211,153,0.55); }
+  .mute-btn.fdk { background: rgba(244,63,94,0.14); color: #fda4af; border-color: rgba(244,63,94,0.55); }
+
+  /* Dual Main Stage: Left 3D Helix + Right 2D Detector */
+  .stage-grid {
+    display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    gap: 16px; margin-bottom: 16px; align-items: start;
+  }
+  @media (max-width: 1080px) { .stage-grid { grid-template-columns: 1fr; } }
+
+  canvas#cv3d {
+    width: 100%; height: 430px; border-radius: 13px; border: 1.5px solid #24365b;
+    background: radial-gradient(circle at 50% 48%, #0e1730 0%, #050914 78%);
+    display: block; cursor: grab;
+  }
+  canvas#cv3d:active { cursor: grabbing; }
+  canvas#cvDet {
+    width: 100%; height: 300px; border-radius: 13px; border: 1.5px solid #24365b;
+    background: #050914; display: block;
+  }
+
+  .ctrl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 11px; }
+  @media (max-width: 640px) { .ctrl-grid { grid-template-columns: 1fr; } }
+  .sbox {
+    background: #0a1020; border: 1px solid #1e2d4d; border-radius: 10px; padding: 8px 11px;
+  }
+  .shead { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .sval { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: #7dd3fc; }
+  .sbox input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
+
+  .readout-strip {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px;
+  }
+  .rbox {
+    background: #0a1020; border: 1px solid #1f2e4f; border-radius: 10px; padding: 7px 10px; text-align: center;
+  }
+  .rval { font-family: ui-monospace, Consolas, monospace; font-size: 14.5px; font-weight: 800; }
+  .rlbl { font-size: 11px; color: var(--muted); }
+
+  .diag {
+    margin-top: 10px; padding: 10px 12px; border-radius: 11px; font-size: 12.6px;
+    border: 1px solid transparent;
+  }
+  .diag-ok { background: rgba(52,211,153,0.11); border-color: rgba(52,211,153,0.45); color: #d1fae5; }
+  .diag-warn { background: rgba(244,63,94,0.12); border-color: rgba(244,63,94,0.48); color: #ffe4e6; }
+
+  .eq-line {
+    margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: #080d1a;
+    border: 1px solid #1f2d4d; font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.8px; color: #cbd5e1; overflow-x: auto; white-space: pre-wrap;
+  }
+
+  /* Bottom KatNet Differentiable Pipeline */
+  .pipe-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.95fr); gap: 16px; align-items: start; }
+  @media (max-width: 1020px) { .pipe-grid { grid-template-columns: 1fr; } }
+  svg#svgPipe { width: 100%; min-width: 660px; height: auto; display: block; }
+  .pnode { cursor: pointer; }
+  .pnode:hover rect { filter: brightness(1.18); }
+  .pnode.sel rect { stroke-width: 2.8 !important; filter: drop-shadow(0 0 10px rgba(56,189,248,0.45)); }
+  .insp { background: #0a1020; border: 1px solid #22304f; border-radius: 12px; padding: 13px 15px; }
+  .insp h4 { margin: 0 0 6px; font-size: 15px; }
+  .insp p { margin: 0 0 8px; font-size: 12.8px; color: #cbd5e1; }
+  .insp code { color: #7dd3fc; font-size: 11.8px; }
+  .tag { display: inline-block; font-size: 10.8px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
+  .tag-a { background: rgba(56,189,248,0.14); color: #7dd3fc; }
+  .tag-l { background: rgba(52,211,153,0.14); color: #6ee7b7; }
+  .footer { margin-top: 12px; text-align: center; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HERO + 4 INTUITION CARDS -->
+  <div class="hero">
+    <div class="hero-top">
+      <div>
+        <h1>🌀 KatNet · 螺旋锥束 CT 精确重建（PI-line &amp; κ-plane）3D 交互几何沙盒</h1>
+        <p class="subtitle">
+          Katsevich 精确螺旋重建最让人头大的两根几何支柱——<strong>唯一 PI-line（π 线）</strong>与<strong>三点 κ-plane 滤波面族</strong>——在这里做成可 360° 鼠标拖拽的 3D 实时玩具！直接看清为何大螺距下 FDK 会产生锥束伪影，而 KatNet 能数学精确重建。
+        </p>
+      </div>
+      <div style="text-align:right; font-size:12px; color:var(--muted);">
+        公式核对: <code style="color:#e2e8f0">KatNet &amp; katnet_diffct</code><br>
+        通用教科书归一化几何 · 零私有机器参数
+      </div>
+    </div>
+
+    <div class="icards">
+      <div class="ic" style="border-color:rgba(52,211,153,0.42);">
+        <div class="ic-t" style="color:var(--pi)">① 什么是 PI-line（π 线）？</div>
+        <p>扫描视野内<strong>任意一点 x</strong>，都存在<strong>唯一一条直线段</strong>穿过 x 并连结螺旋轨道上相差不到一圈的两点 <code>s_b(x)</code> 与 <code>s_t(x)</code>（<code>s_t - s_b &lt; 2π</code>）。</p>
+      </div>
+      <div class="ic" style="border-color:rgba(167,139,250,0.42);">
+        <div class="ic-t" style="color:var(--td)">② Tam-Danielsson 窗（不多不少）</div>
+        <p>把上下一圈螺旋线投到探测器上，夹出的紫色月牙窗叫 <strong>TD 窗</strong>：只取窗内射线，每个体素在 <code>[s_b, s_t]</code> 上正好被照满 180° 数据，<strong>不多也不少</strong>！</p>
+      </div>
+      <div class="ic" style="border-color:rgba(245,158,11,0.45);">
+        <div class="ic-t" style="color:var(--kappa)">③ 什么是 κ-plane（滤波平面）？</div>
+        <p>过源点 <code>y(λ)</code>、<code>y(λ+ψ)</code>、<code>y(λ+2ψ)</code> 三点的平面与探测器相交出一组斜曲线 <code>w_k(u,ψ)</code>。<strong>1D Hilbert 滤波必须沿着 κ 线做</strong>，绝不能像 FDK 那样水平乱滤！</p>
+      </div>
+      <div class="ic" style="border-color:rgba(56,189,248,0.42);">
+        <div class="ic-t" style="color:var(--helix)">④ KatNet 把精确数学变可微分</div>
+        <p>KatNet 将 <code>CF1 求导 → CF3 重排到 κ 线 → CF4 Hilbert 滤波（可插可学习频域窗）→ CF5 逆重排 → PI-line 懒加载反投影</code> 封装成端到端 PyTorch 网络！</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP CONTROLS: DETECTOR MODE + FILTERING ABLATION MUTE SWITCH -->
+  <div class="bar">
+    <div class="btn-group">
+      <span style="font-size:12px; color:var(--muted);">探测器几何：</span>
+      <button class="pbtn active" id="btnCurve">弧形探测器 (Curve · 临床 CT)</button>
+      <button class="pbtn" id="btnFlat">平板探测器 (Flat · 直线 κ)</button>
+      <button class="pbtn" id="btnPlayPsi">▶ 扫掠全部 κ-plane</button>
+      <button class="pbtn" id="btnResetView">↺ 复位 3D 视角</button>
+    </div>
+    <button class="mute-btn exact" id="btnMuteKappa">✅ 精确 κ-plane 斜线滤波 (Katsevich/KatNet) · 点击切换成 FDK 水平滤波对比</button>
+  </div>
+
+  <!-- DUAL MAIN STAGE: 3D HELIX + 2D DETECTOR -->
+  <div class="stage-grid">
+
+    <!-- LEFT: INTERACTIVE 3D HELIX + EXACT PI-LINE + 3D KAPPA-PLANE -->
+    <div class="card" style="margin-bottom:0;">
+      <div class="card-title">
+        <span>🌐 3D 螺旋轨道、唯一 PI-line 与 κ-plane 实时切片</span>
+        <span class="card-sub">按住鼠标左键在画布上 360° 旋转视角</span>
+      </div>
+      <canvas id="cv3d" width="760" height="430"></canvas>
+
+      <div class="ctrl-grid">
+        <div class="sbox">
+          <div class="shead"><span>体素位置 <strong>x</strong> (横向)</span><span class="sval" id="vX">0.20</span></div>
+          <input type="range" id="slX" min="-38" max="38" value="20">
+        </div>
+        <div class="sbox">
+          <div class="shead"><span>体素位置 <strong>y</strong> (前后)</span><span class="sval" id="vY">-0.15</span></div>
+          <input type="range" id="slY" min="-38" max="38" value="-15">
+        </div>
+        <div class="sbox">
+          <div class="shead"><span>体素高度 <strong>z</strong> (沿轴向)</span><span class="sval" id="vZ">0.10</span></div>
+          <input type="range" id="slZ" min="-55" max="55" value="10">
+        </div>
+        <div class="sbox">
+          <div class="shead"><span>螺旋螺距 <strong>Pitch h</strong>（越陡锥角越大）</span><span class="sval" id="vP">0.85</span></div>
+          <input type="range" id="slP" min="35" max="135" value="85">
+        </div>
+      </div>
+
+      <div class="readout-strip">
+        <div class="rbox">
+          <div class="rval" id="outSb" style="color:#34d399">-2.08 rad</div>
+          <div class="rlbl">PI-line 起点 s_b(x)</div>
+        </div>
+        <div class="rbox">
+          <div class="rval" id="outSt" style="color:#34d399">+1.42 rad</div>
+          <div class="rlbl">PI-line 终点 s_t(x)</div>
+        </div>
+        <div class="rbox">
+          <div class="rval" id="outSpan" style="color:#7dd3fc">200.5° &lt; 360°</div>
+          <div class="rlbl">精确反投影弧长 Δs</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: 2D DETECTOR TAM-DANIELSSON WINDOW + KAPPA FILTERING LINES -->
+    <div class="card" style="margin-bottom:0;">
+      <div class="card-title">
+        <span>📡 2D 探测器上的 Tam-Danielsson 窗 &amp; κ 滤波曲线族</span>
+        <span class="card-sub" id="detModeLbl">Curve 弧形：κ 线弯曲成正余弦曲线</span>
+      </div>
+      <canvas id="cvDet" width="600" height="300"></canvas>
+
+      <div class="ctrl-grid" style="margin-top:10px;">
+        <div class="sbox">
+          <div class="shead"><span>当前源点角度 <strong>λ</strong>（3D 蓝色球）</span><span class="sval" id="vLam">0.0°</span></div>
+          <input type="range" id="slLam" min="-180" max="180" value="0">
+        </div>
+        <div class="sbox">
+          <div class="shead"><span>κ-plane 倾角 <strong>ψ</strong>（3D 橙色切片）</span><span class="sval" id="vPsi">+38°</span></div>
+          <input type="range" id="slPsi" min="-105" max="105" value="38">
+        </div>
+      </div>
+
+      <div class="diag diag-ok" id="katDiag"></div>
+      <div class="eq-line" id="eqFormula"></div>
+    </div>
+
+  </div>
+
+  <!-- BOTTOM: CLICKABLE KATNET DIFFERENTIABLE PIPELINE -->
+  <div class="card" style="margin-bottom:0;">
+    <div class="card-title">
+      <span>🧬 KatNet 端到端可微分重建管线（点击任意算子查看源码落点与作用）</span>
+      <span class="card-sub">核对自 <code>KatNet/model.py</code> 与 <code>katnet_diffct/src/katnet_diffct/</code></span>
+    </div>
+    <div class="pipe-grid">
+      <div style="overflow-x:auto;">
+        <svg id="svgPipe" viewBox="0 0 820 170">
+          <defs>
+            <marker id="arB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#38bdf8"/></marker>
+            <marker id="arG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#34d399"/></marker>
+          </defs>
+          <path d="M 140 85 L 172 85" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arB)"/>
+          <path d="M 304 85 L 336 85" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arB)"/>
+          <path d="M 476 85 L 508 85" stroke="#34d399" stroke-width="2.2" marker-end="url(#arG)"/>
+          <path d="M 642 85 L 672 85" stroke="#34d399" stroke-width="2.2" marker-end="url(#arG)"/>
+
+          <g class="pnode sel" data-pid="cf1" transform="translate(10,38)">
+            <rect width="130" height="94" rx="11" fill="#0d2238" stroke="#38bdf8" stroke-width="1.9"/>
+            <text x="10" y="23" fill="#38bdf8" font-size="10.5" font-weight="700">Step 1 · CF1</text>
+            <text x="10" y="45" fill="#f8fafc" font-size="13" font-weight="700">可微定向求导</text>
+            <text x="10" y="64" fill="#94a3b8" font-size="10.5">conv3d(∂/∂λ + ∂/∂α)</text>
+            <text x="10" y="80" fill="#7dd3fc" font-size="10">× sdd/√(sdd²+w²)</text>
+          </g>
+
+          <g class="pnode" data-pid="cf3" transform="translate(174,38)">
+            <rect width="130" height="94" rx="11" fill="#24190c" stroke="#f59e0b" stroke-width="1.9"/>
+            <text x="10" y="23" fill="#f59e0b" font-size="10.5" font-weight="700">Step 2 · CF3</text>
+            <text x="10" y="45" fill="#fef3c7" font-size="13" font-weight="700">重排到 κ 线</text>
+            <text x="10" y="64" fill="#cbd5e1" font-size="10.5">w_k(u, ψ) 映射表</text>
+            <text x="10" y="80" fill="#fcd34d" font-size="10">双线性可微插值</text>
+          </g>
+
+          <g class="pnode" data-pid="cf4" transform="translate(338,38)">
+            <rect width="138" height="94" rx="11" fill="#0d2922" stroke="#34d399" stroke-width="2.1"/>
+            <text x="10" y="23" fill="#34d399" font-size="10.5" font-weight="700">Step 3 · CF4 (可学)</text>
+            <text x="10" y="45" fill="#ecfdf5" font-size="13" font-weight="700">1D Hilbert 滤波</text>
+            <text x="10" y="64" fill="#a7f3d0" font-size="10.5">沿每条 κ 线 FFT 滤波</text>
+            <text x="10" y="80" fill="#6ee7b7" font-size="10">+ learnable_hilbert_window</text>
+          </g>
+
+          <g class="pnode" data-pid="cf5" transform="translate(510,38)">
+            <rect width="132" height="94" rx="11" fill="#1d1538" stroke="#a78bfa" stroke-width="1.9"/>
+            <text x="10" y="23" fill="#c4b5fd" font-size="10.5" font-weight="700">Step 4 · CF5–6</text>
+            <text x="10" y="45" fill="#f5f3ff" font-size="13" font-weight="700">逆重排 + TD 窗</text>
+            <text x="10" y="64" fill="#cbd5e1" font-size="10.5">映回 (row, col) 网格</text>
+            <text x="10" y="80" fill="#ddd6fe" font-size="10">× 平滑 Tam-Danielsson</text>
+          </g>
+
+          <g class="pnode" data-pid="bp" transform="translate(674,38)">
+            <rect width="136" height="94" rx="11" fill="#0d2922" stroke="#34d399" stroke-width="2.1"/>
+            <text x="10" y="23" fill="#34d399" font-size="10.5" font-weight="700">Step 5 · Backproj</text>
+            <text x="10" y="45" fill="#ecfdf5" font-size="13" font-weight="700">PI-line 反投影</text>
+            <text x="10" y="64" fill="#a7f3d0" font-size="10.5">仅积 [s_b(x), s_t(x)]</text>
+            <text x="10" y="80" fill="#6ee7b7" font-size="10">懒加载防爆显存</text>
+          </g>
+        </svg>
+      </div>
+      <div class="insp" id="pipeInsp"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    离线单文件 3D 几何沙盒 · 由 <code>research-playground</code> 构建 · 仅使用通用归一化教科书几何，不含任何受限设备参数或病例信息
+  </div>
+</div>
+
+<script>
+// ===================== GENERIC NORMALIZED HELICAL CT GEOMETRY =====================
+const R_S = 1.0;        // Normalized Source-to-Origin Distance (SOD)
+const SDD = 1.85;       // Normalized Source-to-Detector Distance
+const ALPHA_MAX = 0.44; // Max half fan angle (~25.2 deg)
+let pitch = 0.85;       // Pitch per turn h
+let detMode = 'curve';  // 'curve' | 'flat'
+let exactKappa = true;  // Mute toggle: exact kappa-lines vs horizontal FDK approximation
+
+// Target voxel x inside FOV cylinder (r < 0.46)
+let vx = 0.20, vy = -0.15, vz = 0.10;
+// Source angle lambda and kappa-plane angle psi
+let lamDeg = 0;
+let psiDeg = 38;
+
+// 3D Orbit Camera
+let camYaw = 0.62, camPitch = 0.36;
+let dragging = false, lastMX = 0, lastMY = 0;
+
+function helixPt(s, h) {
+  return [R_S * Math.cos(s), R_S * Math.sin(s), (h / (2 * Math.PI)) * s];
+}
+
+// ===================== EXACT PI-LINE SOLVER (30-step bisection -> 1e-7 rad!) =====================
+// Given x = (px, py, pz) inside cylinder r < R_S, find unique (s_b, s_t) with 0 < s_t - s_b < 2*pi
+// such that x = (1 - t)*y(s_b) + t*y(s_t) for t in (0, 1).
+function piChordAt(sb, px, py, h) {
+  const bx = R_S * Math.cos(sb), by = R_S * Math.sin(sb);
+  const dx = px - bx, dy = py - by;
+  const d2 = dx * dx + dy * dy;
+  if (d2 < 1e-12) return { st: sb + Math.PI, t: 0.5, zLine: (h / (2 * Math.PI)) * (sb + Math.PI / 2) };
+  // Solve |b + u*d|^2 = R_S^2 -> u = -2*(b·d)/|d|^2 > 1
+  const u = -2.0 * (bx * dx + by * dy) / d2;
+  const t = 1.0 / u;
+  const tx = bx + u * dx, ty = by + u * dy;
+  let delta = Math.atan2(ty, tx) - sb;
+  while (delta <= 0) delta += 2 * Math.PI;
+  while (delta > 2 * Math.PI) delta -= 2 * Math.PI;
+  const st = sb + delta;
+  const zLine = (h / (2 * Math.PI)) * ((1 - t) * sb + t * st);
+  return { st, t, zLine };
+}
+
+function solvePiLine(px, py, pz, h) {
+  const sCenter = (2 * Math.PI * pz) / h;
+  let lo = sCenter - 2 * Math.PI, hi = sCenter + 0.05;
+  // Bracket monotonically increasing zLine(sb)
+  while (piChordAt(lo, px, py, h).zLine > pz) lo -= Math.PI;
+  while (piChordAt(hi, px, py, h).zLine < pz) hi += Math.PI;
+  for (let it = 0; it < 34; it++) {
+    const mid = 0.5 * (lo + hi);
+    if (piChordAt(mid, px, py, h).zLine < pz) lo = mid; else hi = mid;
+  }
+  const sb = 0.5 * (lo + hi);
+  const res = piChordAt(sb, px, py, h);
+  return { sb, st: res.st, t: res.t };
+}
+
+// ===================== EXACT REBINNING.PY FORMULAS =====================
+// w_k(u, psi) from katnet_diffct/rebinning.py lines 36-50
+function wkCoord(u, psi, h, mode) {
+  const tanPsi = Math.abs(Math.tan(psi)) < 1e-6 ? 1e-6 : Math.tan(psi);
+  const term = psi / tanPsi;
+  const scale = (SDD * h) / (2 * Math.PI * R_S);
+  if (mode === 'flat') {
+    const uFlat = SDD * Math.tan(u);
+    return scale * (psi + term * (uFlat / SDD));
+  }
+  return scale * (psi * Math.cos(u) + term * Math.sin(u));
+}
+
+// Tam-Danielsson window bounds from katnet_diffct/rebinning.py lines 76-83
+function tdBounds(u, h, mode) {
+  if (mode === 'flat') {
+    const uFlat = SDD * Math.tan(u);
+    const fac = (h / (2 * Math.PI * R_S * SDD)) * (uFlat * uFlat + SDD * SDD);
+    const low = -fac * (Math.PI / 2 + Math.atan(uFlat / SDD));
+    const high = fac * (Math.PI / 2 - Math.atan(uFlat / SDD));
+    return [low, high];
+  }
+  const fac = (h * SDD) / (2 * Math.PI * R_S * Math.cos(u));
+  return [-fac * (Math.PI / 2 + u), fac * (Math.PI / 2 - u)];
+}
+
+// ===================== 3D PROJECTION ENGINE (VANILLA CANVAS) =====================
+const cv3d = document.getElementById('cv3d');
+const ctx3 = cv3d.getContext('2d');
+
+function project3D(p) {
+  const [x, y, z] = p;
+  const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
+  const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+  // Rotate around Z (yaw) then tilt (pitch)
+  const rx = x * cy - y * sy;
+  const ry = x * sy + y * cy;
+  const rz = z;
+  const px = rx;
+  const py = ry * sp - rz * cp;
+  const pz = ry * cp + rz * sp;
+  const dist = 4.2;
+  const fov = 490;
+  const scale = fov / (dist - pz);
+  return { x: cv3d.width * 0.5 + px * scale, y: cv3d.height * 0.5 + py * scale, depth: pz };
+}
+
+function draw3DLine(a, b, color, width, dash = []) {
+  const pa = project3D(a), pb = project3D(b);
+  ctx3.save();
+  ctx3.strokeStyle = color; ctx3.lineWidth = width;
+  ctx3.setLineDash(dash);
+  ctx3.beginPath(); ctx3.moveTo(pa.x, pa.y); ctx3.lineTo(pb.x, pb.y); ctx3.stroke();
+  ctx3.restore();
+}
+
+function draw3DDot(p, r, color, label, offsetX = 8, offsetY = -6) {
+  const pp = project3D(p);
+  ctx3.save();
+  ctx3.fillStyle = color;
+  ctx3.beginPath(); ctx3.arc(pp.x, pp.y, r, 0, Math.PI * 2); ctx3.fill();
+  ctx3.strokeStyle = '#070b14'; ctx3.lineWidth = 1.5; ctx3.stroke();
+  if (label) {
+    ctx3.fillStyle = color;
+    ctx3.font = 'bold 11.5px ui-monospace, Consolas, sans-serif';
+    ctx3.fillText(label, pp.x + offsetX, pp.y + offsetY);
+  }
+  ctx3.restore();
+}
+
+function render3D(pi) {
+  const W3 = cv3d.width, H3 = cv3d.height;
+  ctx3.clearRect(0, 0, W3, H3);
+
+  // 1) Translucent FOV patient cylinder wireframe (r = 0.46)
+  const rFov = 0.46, zHalf = 0.92;
+  [-zHalf, 0, zHalf].forEach(zRing => {
+    ctx3.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const a = (i / 48) * 2 * Math.PI;
+      const pp = project3D([rFov * Math.cos(a), rFov * Math.sin(a), zRing]);
+      if (i === 0) ctx3.moveTo(pp.x, pp.y); else ctx3.lineTo(pp.x, pp.y);
+    }
+    ctx3.strokeStyle = zRing === 0 ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.14)';
+    ctx3.lineWidth = 1; ctx3.stroke();
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * 2 * Math.PI;
+    draw3DLine([rFov * Math.cos(a), rFov * Math.sin(a), -zHalf], [rFov * Math.cos(a), rFov * Math.sin(a), zHalf], 'rgba(148,163,184,0.12)', 1);
+  }
+  // Z-axis
+  draw3DLine([0, 0, -1.15], [0, 0, 1.15], 'rgba(148,163,184,0.28)', 1, [3, 4]);
+
+  // 2) Full 3D Helical Source Trajectory y(s), s in [-2.2*pi, +2.2*pi]
+  const sMin = -2.2 * Math.PI, sMax = 2.2 * Math.PI;
+  ctx3.beginPath();
+  for (let i = 0; i <= 260; i++) {
+    const s = sMin + (i / 260) * (sMax - sMin);
+    const pp = project3D(helixPt(s, pitch));
+    if (i === 0) ctx3.moveTo(pp.x, pp.y); else ctx3.lineTo(pp.x, pp.y);
+  }
+  ctx3.strokeStyle = 'rgba(56, 189, 248, 0.42)'; ctx3.lineWidth = 2; ctx3.stroke();
+
+  // 3) Illuminated PI-Arc [s_b(x), s_t(x)] along helix (exact integration interval!)
+  ctx3.beginPath();
+  for (let i = 0; i <= 100; i++) {
+    const s = pi.sb + (i / 100) * (pi.st - pi.sb);
+    const pp = project3D(helixPt(s, pitch));
+    if (i === 0) ctx3.moveTo(pp.x, pp.y); else ctx3.lineTo(pp.x, pp.y);
+  }
+  ctx3.strokeStyle = '#34d399'; ctx3.lineWidth = 4.2; ctx3.stroke();
+
+  // 4) Exact 3D PI-line straight segment connecting y(s_b) -> x -> y(s_t)
+  const ptSb = helixPt(pi.sb, pitch);
+  const ptSt = helixPt(pi.st, pitch);
+  draw3DLine(ptSb, ptSt, '#34d399', 2.8);
+  draw3DDot(ptSb, 5.5, '#34d399', 'y(s_b)', -48, 4);
+  draw3DDot(ptSt, 5.5, '#34d399', 'y(s_t)', 8, 4);
+  draw3DDot([vx, vy, vz], 6.5, '#f43f5e', '体素 x', 10, -8);
+
+  // 5) 3D κ-plane passing through y(λ), y(λ+ψ), y(λ+2ψ)!
+  const lam = (lamDeg * Math.PI) / 180;
+  const psi = (psiDeg * Math.PI) / 180;
+  const p0 = helixPt(lam, pitch);
+  const psiEff = Math.abs(psi) < 0.04 ? 0.04 : psi;
+  const p1 = helixPt(lam + psiEff, pitch);
+  const p2 = helixPt(lam + 2 * psiEff, pitch);
+
+  // Build orthonormal basis (e1, e2) spanning the κ-plane (or horizontal plane if FDK mute!)
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+  let normal;
+  if (exactKappa) {
+    normal = norm(cross(sub(p1, p0), sub(p2, p0)));
+  } else {
+    normal = [0, 0, 1]; // FDK wrongly filters along horizontal planes!
+  }
+  // Construct plane quad anchored at p0 extending across FOV toward opposite side
+  const inward = norm([-p0[0], -p0[1], 0]);
+  const dotN = inward[0]*normal[0] + inward[1]*normal[1] + inward[2]*normal[2];
+  const uAxis = norm([inward[0] - dotN*normal[0], inward[1] - dotN*normal[1], inward[2] - dotN*normal[2]]);
+  const vAxis = norm(cross(normal, uAxis));
+
+  const addScaled = (base, a, sa, b, sb) => [
+    base[0] + a[0]*sa + b[0]*sb,
+    base[1] + a[1]*sa + b[1]*sb,
+    base[2] + a[2]*sa + b[2]*sb
+  ];
+  const quad = [
+    addScaled(p0, uAxis, 0.0, vAxis, -0.78),
+    addScaled(p0, uAxis, 1.95, vAxis, -0.78),
+    addScaled(p0, uAxis, 1.95, vAxis,  0.78),
+    addScaled(p0, uAxis, 0.0, vAxis,  0.78)
+  ].map(project3D);
+
+  ctx3.save();
+  ctx3.beginPath();
+  ctx3.moveTo(quad[0].x, quad[0].y);
+  for (let i = 1; i < 4; i++) ctx3.lineTo(quad[i].x, quad[i].y);
+  ctx3.closePath();
+  ctx3.fillStyle = exactKappa ? 'rgba(245, 158, 11, 0.16)' : 'rgba(244, 63, 94, 0.15)';
+  ctx3.fill();
+  ctx3.strokeStyle = exactKappa ? 'rgba(245, 158, 11, 0.85)' : 'rgba(244, 63, 94, 0.85)';
+  ctx3.lineWidth = 1.8;
+  ctx3.stroke();
+  ctx3.restore();
+
+  // Source point y(λ) and the two κ-plane anchor points on helix
+  draw3DDot(p0, 6.5, '#38bdf8', '源 y(λ)', 8, -8);
+  if (exactKappa && Math.abs(psi) >= 0.06) {
+    draw3DDot(p1, 4.5, '#f59e0b', 'y(λ+ψ)', 7, 4);
+    draw3DDot(p2, 4.5, '#f59e0b', 'y(λ+2ψ)', 7, 4);
+    draw3DLine(p0, p1, 'rgba(245,158,11,0.55)', 1.2, [3, 3]);
+    draw3DLine(p0, p2, 'rgba(245,158,11,0.55)', 1.2, [3, 3]);
+  }
+
+  // Top-left legend inside 3D canvas
+  ctx3.fillStyle = '#94a3b8';
+  ctx3.font = '11.5px system-ui, sans-serif';
+  ctx3.fillText('绿粗弧 = 仅此段 [s_b, s_t] 参与体素 x 反投影 | 橙面 = 当前 κ-plane 滤波切片', 14, 22);
+}
+
+// ===================== 2D DETECTOR: TAM-DANIELSSON + KAPPA FAMILY =====================
+const cvDet = document.getElementById('cvDet');
+const ctxD = cvDet.getContext('2d');
+
+function renderDetector() {
+  const wd = cvDet.width, hd = cvDet.height;
+  const padL = 46, padR = 16, padT = 18, padB = 28;
+  const pw = wd - padL - padR, ph = hd - padT - padB;
+  ctxD.clearRect(0, 0, wd, hd);
+
+  const wMax = Math.max(0.85, Math.abs(tdBounds(ALPHA_MAX, pitch, detMode)[0]) * 1.18);
+  const xOf = u => padL + ((u + ALPHA_MAX) / (2 * ALPHA_MAX)) * pw;
+  const yOf = w => padT + ph * (0.5 - w / (2 * wMax));
+
+  // Axes & grid
+  ctxD.strokeStyle = '#1b2844'; ctxD.lineWidth = 1;
+  ctxD.beginPath();
+  ctxD.moveTo(padL, yOf(0)); ctxD.lineTo(wd - padR, yOf(0));
+  ctxD.moveTo(xOf(0), padT); ctxD.lineTo(xOf(0), hd - padB);
+  ctxD.stroke();
+
+  // 1) Shaded Tam-Danielsson Window (exact formula from rebinning.py!)
+  const samples = 90;
+  ctxD.beginPath();
+  for (let i = 0; i <= samples; i++) {
+    const u = -ALPHA_MAX + (i / samples) * (2 * ALPHA_MAX);
+    const [, top] = tdBounds(u, pitch, detMode);
+    const px = xOf(u), py = yOf(top);
+    if (i === 0) ctxD.moveTo(px, py); else ctxD.lineTo(px, py);
+  }
+  for (let i = samples; i >= 0; i--) {
+    const u = -ALPHA_MAX + (i / samples) * (2 * ALPHA_MAX);
+    const [bot] = tdBounds(u, pitch, detMode);
+    ctxD.lineTo(xOf(u), yOf(bot));
+  }
+  ctxD.closePath();
+  ctxD.fillStyle = 'rgba(167, 139, 250, 0.14)';
+  ctxD.fill();
+
+  // Draw upper & lower TD boundary curves
+  [0, 1].forEach(idx => {
+    ctxD.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const u = -ALPHA_MAX + (i / samples) * (2 * ALPHA_MAX);
+      const val = tdBounds(u, pitch, detMode)[idx];
+      const px = xOf(u), py = yOf(val);
+      if (i === 0) ctxD.moveTo(px, py); else ctxD.lineTo(px, py);
+    }
+    ctxD.strokeStyle = '#a78bfa'; ctxD.lineWidth = 2.4; ctxD.stroke();
+  });
+
+  // 2) Full family of filtering lines (either exact kappa-lines or horizontal FDK lines!)
+  const psiLimit = Math.PI / 2 + ALPHA_MAX;
+  const nLines = 15;
+  for (let j = 0; j < nLines; j++) {
+    const pVal = -psiLimit + (j / (nLines - 1)) * (2 * psiLimit);
+    ctxD.beginPath();
+    for (let i = 0; i <= samples; i++) {
+      const u = -ALPHA_MAX + (i / samples) * (2 * ALPHA_MAX);
+      const w = exactKappa ? wkCoord(u, pVal, pitch, detMode) : wkCoord(0, pVal, pitch, detMode);
+      const px = xOf(u), py = yOf(w);
+      if (i === 0) ctxD.moveTo(px, py); else ctxD.lineTo(px, py);
+    }
+    ctxD.strokeStyle = exactKappa ? 'rgba(245, 158, 11, 0.28)' : 'rgba(244, 63, 94, 0.34)';
+    ctxD.lineWidth = 1.2;
+    ctxD.stroke();
+  }
+
+  // 3) Highlighted ACTIVE κ-line matching current ψ slider (synced with 3D orange slice!)
+  const psiRad = (psiDeg * Math.PI) / 180;
+  ctxD.beginPath();
+  for (let i = 0; i <= samples; i++) {
+    const u = -ALPHA_MAX + (i / samples) * (2 * ALPHA_MAX);
+    const w = exactKappa ? wkCoord(u, psiRad, pitch, detMode) : wkCoord(0, psiRad, pitch, detMode);
+    const px = xOf(u), py = yOf(w);
+    if (i === 0) ctxD.moveTo(px, py); else ctxD.lineTo(px, py);
+  }
+  ctxD.strokeStyle = exactKappa ? '#fbbf24' : '#f43f5e';
+  ctxD.lineWidth = 3.2;
+  ctxD.stroke();
+
+  // Labels
+  ctxD.fillStyle = '#c4b5fd'; ctxD.font = 'bold 11.5px system-ui, sans-serif';
+  ctxD.fillText('Tam-Danielsson 窗上界 (s + π)', padL + 8, padT + 14);
+  ctxD.fillText('Tam-Danielsson 窗下界 (s - π)', padL + 8, hd - padB - 8);
+  ctxD.fillStyle = '#94a3b8'; ctxD.font = '10.5px ui-monospace, monospace';
+  ctxD.fillText('u / 扇角 α', wd * 0.45, hd - 7);
+  ctxD.fillText('w (行)', 6, padT + 12);
+}
+
+// ===================== UPDATE ALL =====================
+function updateAll() {
+  document.getElementById('vX').textContent = vx.toFixed(2);
+  document.getElementById('vY').textContent = vy.toFixed(2);
+  document.getElementById('vZ').textContent = vz.toFixed(2);
+  document.getElementById('vP').textContent = pitch.toFixed(2);
+  document.getElementById('vLam').textContent = `${lamDeg}°`;
+  document.getElementById('vPsi').textContent = `${psiDeg >= 0 ? '+' : ''}${psiDeg}°`;
+
+  const pi = solvePiLine(vx, vy, vz, pitch);
+  const spanDeg = ((pi.st - pi.sb) * 180) / Math.PI;
+  document.getElementById('outSb').textContent = `${pi.sb.toFixed(2)} rad`;
+  document.getElementById('outSt').textContent = `${pi.st.toFixed(2)} rad`;
+  document.getElementById('outSpan').textContent = `${spanDeg.toFixed(1)}° < 360°`;
+
+  document.getElementById('detModeLbl').textContent = detMode === 'curve'
+    ? 'Curve 弧形：κ 线是优美的正余弦弯曲滤波线'
+    : 'Flat 平板：κ 线是严格的倾斜直线';
+
+  const mb = document.getElementById('btnMuteKappa');
+  mb.className = 'mute-btn ' + (exactKappa ? 'exact' : 'fdk');
+  mb.textContent = exactKappa
+    ? '✅ 精确 κ-plane 斜线滤波 (Katsevich/KatNet) · 点击切换成 FDK 水平滤波对比'
+    : '❌ 已静音 κ-plane：强行水平滤波 (近似 FDK) · 点击切回精确 Katsevich';
+
+  const diag = document.getElementById('katDiag');
+  if (exactKappa) {
+    diag.className = 'diag diag-ok';
+    diag.innerHTML = `<strong>✅ 精确 Katsevich / KatNet 几何成立：</strong>当前亮黄曲线正是 3D 橙色 κ-plane（过 <code>y(λ), y(λ+ψ), y(λ+2ψ)</code>）在探测器上的交线——沿此线做 1D Hilbert 滤波 + 仅在 <code>[s_b, s_t]</code> 绿弧反投影，<strong>螺距 h=${pitch.toFixed(2)} 再陡也无锥束近似误差！</strong>`;
+  } else {
+    diag.className = 'diag diag-warn';
+    diag.innerHTML = `<strong>⚠️ 静音 κ-plane（退化成 FDK 水平滤波）：</strong>看上图红线——水平滤波线斜着劈开紫色 Tam-Danielsson 窗边界，破坏了 Tuy/Katsevich 精确逆条件！把螺距 <code>Pitch h</code> 拉大到 1.2 以上，真实重建就会爆出严重锥束伪影。`;
+  }
+
+  document.getElementById('eqFormula').textContent = detMode === 'curve'
+    ? `Curve 探测器 κ 线 (rebinning.py:48): w_k(α, ψ) = (SDD·h / 2π·SOD) · [ ψ·cos(α) + (ψ/tan ψ)·sin(α) ]\nTD 窗边界 (rebinning.py:82):       w_TD±(α) = ±(SDD·h / 2π·SOD) · (π/2 ∓ α) / cos(α)`
+    : `Flat 探测器 κ 线 (rebinning.py:43):  w_k(u, ψ) = (SDD·h / 2π·SOD) · [ ψ + (ψ/tan ψ)·(u / SDD) ]\nTD 窗边界 (rebinning.py:77):       w_TD±(u) = ±(h / 2π·SOD·SDD)·(u²+SDD²)·(π/2 ∓ atan(u/SDD))`;
+
+  render3D(pi);
+  renderDetector();
+}
+
+// ===================== KATNET PIPELINE INSPECTOR =====================
+const PIPE_INFO = {
+  cf1: {
+    tag: '🔵 可微解析算子 (DifferentiableCF1Curve)', cls: 'tag-a',
+    title: 'Step 1 · CF1 定向求导 + 几何加权',
+    body: '用 2×1×2 的 3D 卷积核对投影正弦图同时做源角 λ 与扇角 α 联合微分（保持 PyTorch autograd 梯度不断！），再乘以锥角几何权重 <code>sdd / √(sdd² + w²)</code>。',
+    src: 'KatNet/layers/cf1.py:9-75'
+  },
+  cf3: {
+    tag: '🔵 几何映射表 (_build_wk_index_map)', cls: 'tag-a',
+    title: 'Step 2 · CF3 重排到 κ-plane 滤波线',
+    body: '按上方右图完全相同的 <code>w_k(u, ψ)</code> 公式生成 <code>(2M+1, detector_cols)</code> 索引表，把弯曲/倾斜的 κ 线拉直成等距行，方便下一步做超高速 1D FFT Hilbert 滤波。',
+    src: 'katnet_diffct/rebinning.py:11-54 & KatNet/layers/cf345.py'
+  },
+  cf4: {
+    tag: '🟢 KatNet 可学习切入点 (learnable_hilbert_window)', cls: 'tag-l',
+    title: 'Step 3 · CF4 沿 κ 线 1D Hilbert 滤波',
+    body: 'Katsevich 解析核的核心滤波步骤；KatNet 在这里留出可拔插的 <code>learnable_hilbert_window</code>，让网络在守住精确几何骨架的前提下学习降噪与频域响应！',
+    src: 'KatNet/model.py:30, 39-44 & KatNet/layers/frequency_windows.py'
+  },
+  cf5: {
+    tag: '🔵 逆重排 + Tam-Danielsson 平滑窗', cls: 'tag-a',
+    title: 'Step 4 · CF5–CF6 逆重排与 TD 窗截断',
+    body: '把沿 κ 线滤完波的数据映回原始探测器 <code>(row, col)</code> 网格，并乘上边缘羽化平滑的 Tam-Danielsson 窗掩膜（<code>_build_td_mask</code>），精准截断多余的锥束射线。',
+    src: 'katnet_diffct/rebinning.py:57-106'
+  },
+  bp: {
+    tag: '🟢 懒加载精确反投影 (PiLineIndexTheta)', cls: 'tag-l',
+    title: 'Step 5 · PI-line 区间反投影',
+    body: '每个体素 x 只在自己的精确 PI 弧 <code>[s_b(x), s_t(x)]</code> 上积分（边界两点做分数权重补偿）。因为稠密 <code>(N_λ, Nx, Ny, Nz)</code> 权重表会爆显存，KatNet 用 <code>PiLineIndexTheta</code> 按 λ 分块懒加载生成！',
+    src: 'katnet_diffct/pi_line.py:19-80 & KatNet/layers/backprojection.py'
+  }
+};
+
+function selectPipe(pid) {
+  document.querySelectorAll('.pnode').forEach(n => n.classList.toggle('sel', n.dataset.pid === pid));
+  const d = PIPE_INFO[pid];
+  document.getElementById('pipeInsp').innerHTML = `
+    <span class="tag ${d.cls}">${d.tag}</span>
+    <h4>${d.title}</h4>
+    <p>${d.body}</p>
+    <div>源码落点：<code>${d.src}</code></div>
+  `;
+}
+
+// ===================== EVENT BINDINGS =====================
+document.querySelectorAll('.pnode').forEach(n => n.addEventListener('click', () => selectPipe(n.dataset.pid)));
+document.getElementById('slX').addEventListener('input', e => { vx = Number(e.target.value) / 100; updateAll(); });
+document.getElementById('slY').addEventListener('input', e => { vy = Number(e.target.value) / 100; updateAll(); });
+document.getElementById('slZ').addEventListener('input', e => { vz = Number(e.target.value) / 100; updateAll(); });
+document.getElementById('slP').addEventListener('input', e => { pitch = Number(e.target.value) / 100; updateAll(); });
+document.getElementById('slLam').addEventListener('input', e => { lamDeg = Number(e.target.value); updateAll(); });
+document.getElementById('slPsi').addEventListener('input', e => { psiDeg = Number(e.target.value); updateAll(); });
+
+document.getElementById('btnCurve').onclick = () => {
+  detMode = 'curve';
+  document.getElementById('btnCurve').className = 'pbtn active';
+  document.getElementById('btnFlat').className = 'pbtn';
+  updateAll();
+};
+document.getElementById('btnFlat').onclick = () => {
+  detMode = 'flat';
+  document.getElementById('btnCurve').className = 'pbtn';
+  document.getElementById('btnFlat').className = 'pbtn active';
+  updateAll();
+};
+document.getElementById('btnMuteKappa').onclick = () => { exactKappa = !exactKappa; updateAll(); };
+document.getElementById('btnResetView').onclick = () => { camYaw = 0.62; camPitch = 0.36; updateAll(); };
+
+let sweepTimer = null;
+document.getElementById('btnPlayPsi').onclick = () => {
+  const btn = document.getElementById('btnPlayPsi');
+  if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; btn.className = 'pbtn'; btn.textContent = '▶ 扫掠全部 κ-plane'; return; }
+  btn.className = 'pbtn active-amber'; btn.textContent = '⏸ 停止扫掠';
+  let dir = 1;
+  sweepTimer = setInterval(() => {
+    psiDeg += dir * 3;
+    if (psiDeg >= 105) { psiDeg = 105; dir = -1; }
+    if (psiDeg <= -105) { psiDeg = -105; dir = 1; }
+    document.getElementById('slPsi').value = psiDeg;
+    updateAll();
+  }, 55);
+};
+
+// 3D Orbit Mouse Drag
+cv3d.addEventListener('mousedown', e => { dragging = true; lastMX = e.clientX; lastMY = e.clientY; });
+window.addEventListener('mouseup', () => { dragging = false; });
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  camYaw += (e.clientX - lastMX) * 0.01;
+  camPitch = Math.max(-1.35, Math.min(1.35, camPitch + (e.clientY - lastMY) * 0.01));
+  lastMX = e.clientX; lastMY = e.clientY;
+  updateAll();
+});
+
+// Boot
+selectPipe('cf1');
+updateAll();
+</script>
+</body>
+</html>

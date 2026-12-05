@@ -1,0 +1,12 @@
+KatNet
+Copyright 2025-2026 Zeyu Yang, Hexu Liu, Qizhe Xu, and Frank G. Zöllner
+Computer Assisted Clinical Medicine, Medical Faculty Mannheim, Heidelberg University
+
+This product includes software developed at the Medical Faculty Mannheim,
+Heidelberg University (Research Campus M2OLIE, BMFTR grant 13GW0747A).
+
+Third-Party Notices:
+- KatNet/dataset/read_proj.py includes DICOM-CT-PD projection-reading and
+  header-parsing code adapted from helix2fan
+  (https://github.com/faebstn96/helix2fan), licensed under the Apache License,
+  Version 2.0.

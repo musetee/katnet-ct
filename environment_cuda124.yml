@@ -1,0 +1,63 @@
+name: katnet
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+
+dependencies:
+  # Core
+  - python=3.11
+  - pip
+  - setuptools
+  - wheel
+  - mamba
+
+  # Numerical computing
+  - numpy=1.26.*
+  - scipy
+  - pandas
+  - pyarrow
+
+  # Medical image / scientific image IO
+  - pydicom
+  - nibabel
+  - h5py
+  - imageio
+  - tifffile
+  - pillow
+  
+
+  # Image processing
+  - scikit-image
+
+  # Visualization
+  - matplotlib
+  - plotly
+
+  # Config / utilities
+  - pyyaml
+  - tqdm
+  - requests
+  - packaging
+  - typing_extensions
+
+  # Jupyter / VS Code notebook support
+  - ipython
+  - ipykernel
+  - jupyterlab
+  - notebook
+
+  # PyTorch with CUDA runtime from conda.
+  # PyTorch conda packages currently publish CUDA runtime variants such as
+  # 11.8, 12.1, and 12.4. There is no conda pytorch-cuda=12.6 package here.
+  # This does not require a system CUDA Toolkit, but still requires a compatible
+  # NVIDIA driver on the system.
+  - pytorch::pytorch=2.5.1
+  - pytorch::torchvision=0.20.1
+  - pytorch::torchaudio=2.5.1
+  - pytorch::pytorch-cuda=12.4
+
+  - pip:
+      - ldct-benchmark
+      - diffct>=2.4.2
