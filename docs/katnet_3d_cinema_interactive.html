@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex"/>
 <title>KatNet — Interactive 3D Helical CT Physics Explorer</title>
 <style>
 :root{
@@ -50,6 +51,11 @@ body.light button.active{color:#fff;}
 .kpi .v{font-size:17px;font-weight:800;color:var(--teal);font-variant-numeric:tabular-nums;}
 .kpi .l{font-size:10px;color:var(--muted);margin-top:2px;}
 #eqCanvas{width:100%;height:115px;display:block;border-radius:6px;}
+
+#top-nav{position:absolute;top:14px;right:16px;z-index:8;display:flex;flex-wrap:wrap;gap:6px;}
+#top-nav a{font-size:11.5px;font-weight:600;text-decoration:none;color:var(--muted);background:rgba(11,19,38,0.78);border:1px solid var(--bdr);padding:5px 9px;border-radius:8px;transition:all .14s;}
+#top-nav a:hover{color:var(--ink);border-color:var(--accent);}
+body.light #top-nav a{background:rgba(255,255,255,0.88);}
 </style>
 </head>
 <body>
@@ -59,6 +65,12 @@ body.light button.active{color:#fff;}
       <div class="kicker">KatNet · Exact Differentiable Helical CT</div>
       <h1>Fast High-Pitch Clinical CT Without Trading Fidelity</h1>
       <div class="sub">Real Public Helical CT Volume · Drag to Orbit · Scroll to Zoom · Double-Click Divider to Reset 50/50</div>
+    </div>
+    <div id="top-nav">
+      <a href="./" data-pulse="nav-home">← All Demos</a>
+      <a href="./geometry" data-pulse="nav-geometry">Geometry</a>
+      <a href="https://musetee.org" target="_blank" rel="noopener" data-pulse="nav-homepage">musetee.org ↗</a>
+      <a href="https://github.com/musetee/katnet-ct" target="_blank" rel="noopener" data-pulse="nav-github">GitHub ↗</a>
     </div>
     <canvas id="glcanvas"></canvas>
     <div id="hud-bot">Cyan Spiral: Helical X-Ray Orbit · Gold Dot: Focal Spot · Amber Cloud: Real 3D |Recon−Vendor| Error</div>
@@ -557,5 +569,6 @@ resizeGL();
 update2D();
 requestAnimationFrame(frame);
 </script>
+<script defer src="https://pulse.musetee.org/t.js" data-site="katnet"></script>
 </body>
 </html>

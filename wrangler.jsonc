@@ -1,0 +1,10 @@
+// Cloudflare Workers Static Assets config for https://katnet.musetee.org
+// Allowlist-only build command (copies ONLY the 3 public HTML demos into ./dist):
+//   mkdir -p dist && cp docs/site_index.html dist/index.html && cp docs/katnet_3d_cinema_interactive.html dist/3d.html && cp docs/katnet_geometry_playground.html dist/geometry.html
+{
+  "name": "katnet-demo",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
