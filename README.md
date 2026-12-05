@@ -1,5 +1,40 @@
 # KatNet
 
+<p align="center">
+  <img src="docs/assets/katnet_hero.png" alt="KatNet — Fast High-Pitch Clinical CT Without Trading Fidelity" width="100%"/>
+</p>
+
+<p align="center">
+  <strong>Fast high-pitch clinical CT without trading away image fidelity.</strong><br/>
+  Exact differentiable Katsevich helical CT reconstruction on real clinical scanner projections — tuning just <strong>32 physical filter knots</strong> with <strong>zero neural network layers</strong>.
+</p>
+
+| Benchmark | Key Verified Result |
+| :--- | :--- |
+| **Real Clinical Patients (`n = 10`, Mayo LDCT)** | **−36.9% MAE** (`40.98 → 25.85 HU`), SSIM `0.866 → 0.943`; beats fixed Nuttall (`26.75 HU`) & Blackman (`27.06 HU`) |
+| **Real Photon-Counting CT (7 pitches `0.4–1.5`)** | **−70.3% MAE at pitch `1.5`** (`29.81 vs. 100.32 HU` vs. helical FDK) |
+| **Analytical Guarantee** | **32 frozen physical frequency knots · 0 black-box neural layers** — exact analytical sequence preserved |
+
+## Method & Verified Payoff
+
+<p align="center">
+  <img src="docs/assets/katnet_method_pipeline.png" alt="KatNet differentiable Katsevich pipeline and clinical KPIs" width="100%"/>
+</p>
+
+## Real 3D Volumetric Helical CT Showcase
+
+Real 154-slice public clinical helical CT rendered via Fresnel optical ray-marching, showing the 3D `|Recon − Vendor|` high-frequency noise field dissipating as the 32 physical Hilbert-filter knots activate (`38.8 → 22.1 HU` on upper-abdomen axial slice 59/154):
+
+<p align="center">
+  <img src="docs/assets/katnet_3d_cinema.gif" alt="KatNet 3D volumetric helical CT Fresnel showcase" width="96%"/>
+</p>
+
+## Clinical Liver Lesion & High-Pitch PCCT Comparison
+
+<p align="center">
+  <img src="docs/assets/katnet_results_teaser.png" alt="KatNet clinical liver lesion and 7-pitch PCCT comparison" width="100%"/>
+</p>
+
 ## Interactive 3D Geometry Playground (PI-line & κ-plane)
 
 Explore Katsevich helical cone-beam CT exact geometry directly in your browser (offline single-file HTML, zero external dependencies):
