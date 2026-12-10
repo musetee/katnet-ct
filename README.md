@@ -43,7 +43,7 @@ KatNet is a PyTorch framework that connects measured helical CT projections, sca
 - **One pipeline from projections to vendor grids.** Reads measured `DICOM-CT-PD` helical projections and reconstructs directly onto the clinical vendor image grid for voxel-by-voxel comparison.
 - **Analytical physics stays analytical.** View differentiation (`CF1`), cosine weighting (`CF2`), κ-line rebinning (`CF3`), Hilbert filtering (`CF4`), backward interpolation (`CF5`), detector weighting (`CF6`), and PI-line backprojection remain exact PyTorch operators with full autograd support.
 - **32 learnable knots, zero neural layers.** A lightweight frequency-domain apodization window in `CF4` (32 knots in the paper) learns vendor-matched sharpness and noise suppression end-to-end, then freezes for deterministic inference.
-- **Analytical and iterative baselines on identical geometry.** Exact Katsevich, Helical FDK, single-slice Rebin+FBP, helical WFBP, plus iterative SIRT, multi-GPU CGLS and PWLS-Huber via [diffct](https://github.com/sypsyp97/diffct) all share the same scanner cards, detector-center calibration, and output grid.
+- **Analytical and iterative baselines on identical geometry.** Exact Katsevich, Helical FDK, single-slice Rebin+FBP, helical WFBP and its frequency-split hybrid with Katsevich, plus iterative SIRT, multi-GPU CGLS and PWLS-Huber via [diffct](https://github.com/sypsyp97/diffct) all share the same scanner cards, detector-center calibration, and output grid.
 - **Modular scanner cards & flying focal spot.** Scanner-specific conventions live in small replaceable profiles—cards for public Mayo Clinic GE and Siemens (`z-FFS`) data are built in, and custom cards plug in cleanly.
 
 ---
@@ -113,7 +113,7 @@ With a padded solver grid covering the full helix and cone (`KatNet.baseline.rec
 
 ## Reconstruction methods
 
-All eight methods share the same `DICOM-CT-PD` reader, scanner cards, detector-center calibration, and HU-calibrated output grid:
+All nine methods share the same `DICOM-CT-PD` reader, scanner cards, detector-center calibration, and HU-calibrated output grid:
 
 | Method | Family | Autograd | Key characteristic | Entry point |
 | :--- | :--- | :---: | :--- | :--- |
@@ -122,6 +122,7 @@ All eight methods share the same `DICOM-CT-PD` reader, scanner cards, detector-c
 | **Helical FDK** | Classical analytical | — | Approximate weighted helical Feldkamp–Davis–Kress baseline | `python -m KatNet.baseline.recon_fdk` |
 | **Rebin+FBP** | Classical analytical | — | Single-slice helical-to-fan rebinning with curved-detector FBP | `python -m KatNet.baseline.recon_rebin_fanbeam_curved` |
 | **Helical WFBP** | Classical analytical | — | Stierstorfer (2004) weighted FBP: wedge parallel rebinning, all redundant half-turns averaged with the `Q` weight | `python -m KatNet.baseline.recon_wfbp` |
+| **FS-Hybrid** | Analytical fusion | — | Shechter (2004) frequency split: low frequencies from Katsevich, high frequencies from WFBP | `python -m KatNet.baseline.fs_hybrid` |
 | **SIRT (`diffct`)** | Iterative | — | Row/column-normalized SIRT on matched `diffct` cone-beam projector | `python -m KatNet.baseline.recon_sirt` |
 | **CGLS (`diffct`)** | Iterative (1–N GPUs) | — | Padded-grid conjugate-gradient least squares with `torchrun` multi-GPU | `python -m KatNet.baseline.recon_cgls` |
 | **PWLS-Huber (`diffct`)** | Model-based iterative (1 GPU) | — | Penalized weighted least squares with a 3-D Huber edge-preserving prior (Thibault 2007), SQS-preconditioned conjugate gradient, WFBP warm start | `python -m KatNet.baseline.recon_pwls_huber` |
@@ -266,7 +267,7 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 | [`KatNet/layers/`](KatNet/layers) | Differentiable `CF1`–`CF6` filtering and chunked PI-line backprojection |
 | [`KatNet/train/`](KatNet/train) | Training and inference for the learnable Hilbert window ([guide](KatNet/train/README.md)) |
 | [`KatNet/dataset/`](KatNet/dataset) | DICOM-CT-PD reader, helical geometry, and scanner cards ([guide](KatNet/dataset/scanner_cards/README.md)) |
-| [`KatNet/baseline/`](KatNet/baseline) | CLI reconstruction: Katsevich, Helical FDK, Rebin+FBP, WFBP, SIRT, CGLS, PWLS-Huber, batch runs, and centre calibration |
+| [`KatNet/baseline/`](KatNet/baseline) | CLI reconstruction: Katsevich, Helical FDK, Rebin+FBP, WFBP, FS-Hybrid, SIRT, CGLS, PWLS-Huber, batch runs, and centre calibration |
 | [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation from measured projections, and the two-ROI HU calibration for Helical FDK and Rebin+FBP |
 | [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel following `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
 | [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, custom scanner cards, and multi-GPU CGLS |
