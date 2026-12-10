@@ -9,15 +9,15 @@ optional learnable CF1 derivative module. Reconstruction layers remain in
 Run from the repository root:
 
 ```powershell
-python -m KatNet.train.train --config path/to/train.yaml
-python -m KatNet.train.train --config path/to/infer.yaml
+python -m KatNet.train.train --config configs/cfg_train_infer/01_train_liver.yaml
+python -m KatNet.train.train --config configs/cfg_train_infer/02_infer_liver.yaml
 ```
 
 Training and evaluation use the same `train.py` entry point. Evaluation is
 selected by `training.evaluate_only: true`, not by a separate inference script.
 Data paths, checkpoint paths, output directories, component switches and slice
-ranges are set in the YAML file. The YAML configurations of the runs reported
-in the paper are not part of this release.
+ranges are set in the YAML file. The two files above are the configurations of
+the patient study in the paper; training requires a CUDA GPU.
 
 ## Modules
 
@@ -61,7 +61,8 @@ Interactive HTML output requires Plotly. No compatibility files remain at the
 three former `adapt_filter.plot_*` paths.
 
 The package uses the existing KatNet readers, geometry, reconstruction layers,
-and bundled `Eagle_Loss` option. It does not import RED-CNN, KatUNet, or the
+and the optional EAGLE loss (`loss.use_eagle`), which needs the
+[Eagle_Loss](https://github.com/sypsyp97/Eagle_Loss) package on `PYTHONPATH`. It does not import RED-CNN, KatUNet, or the
 experimental end-to-end trainer.
 
 ## Existing experiments and checkpoints

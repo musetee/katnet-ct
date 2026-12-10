@@ -1,0 +1,141 @@
+# Training of the learnable Hilbert window (CF4) on the LDCT2020 Liver subset.
+#   python -m KatNet.train.train --config configs/cfg_train_infer/01_train_liver.yaml
+#
+# Data: Low Dose CT Image and Projection Data (The Cancer Imaging Archive).
+# The folder names below are those of the TCIA download; put the collection
+# under data/mayo/ or change the paths. slice_range is inclusive and one-based.
+
+cases:
+  - patient_id: L004
+    proj: 'data/mayo/L004/08-21-2018-NA-NA-10971/1.000000-Full dose projections-24362'
+    target_img: 'data/mayo/L004/12-23-2021-NA-NA-40641/1.000000-Full Dose Images-63186'
+    slice_range: [15,46]
+  - patient_id: L006
+    proj: 'data/mayo/L006/08-25-2018-NA-NA-40814/1.000000-Full dose projections-50125'
+    target_img: 'data/mayo/L006/12-23-2021-NA-NA-42906/1.000000-Full Dose Images-18130'
+    slice_range: [85,116]
+  - patient_id: L075
+    proj: 'data/mayo/L075/08-24-2018-NA-NA-37776/1.000000-Full dose projections-79245'
+    target_img: 'data/mayo/L075/12-23-2021-NA-NA-02911/1.000000-Full Dose Images-27792'
+    slice_range: [10,41]
+  - patient_id: L077
+    proj: 'data/mayo/L077/08-25-2018-NA-NA-78225/1.000000-Full dose projections-17132'
+    target_img: 'data/mayo/L077/12-23-2021-NA-NA-04228/1.000000-Full Dose Images-10282'
+    slice_range: [20,51]
+  - patient_id: L081
+    proj: 'data/mayo/L081/08-22-2018-NA-NA-40655/1.000000-Full dose projections-06366'
+    target_img: 'data/mayo/L081/12-23-2021-NA-NA-42146/1.000000-Full Dose Images-73252'
+    slice_range: [15,46]
+  - patient_id: L107
+    proj: 'data/mayo/L107/08-26-2018-NA-NA-06641/1.000000-Full dose projections-82024'
+    target_img: 'data/mayo/L107/12-23-2021-NA-NA-02131/1.000000-Full Dose Images-64229'
+    slice_range: [70,101]
+  - patient_id: L110
+    proj: 'data/mayo/L110/08-23-2018-NA-NA-30795/1.000000-Full dose projections-95727'
+    target_img: 'data/mayo/L110/12-23-2021-NA-NA-14786/1.000000-Full Dose Images-17413'
+    slice_range: [15,46]
+  - patient_id: L114
+    proj: 'data/mayo/L114/08-24-2018-NA-NA-70215/1.000000-Full dose projections-90283'
+    target_img: 'data/mayo/L114/12-23-2021-NA-NA-42685/1.000000-Full Dose Images-10183'
+    slice_range: [10,41]
+  - patient_id: L116
+    proj: 'data/mayo/L116/08-28-2018-NA-NA-84375/1.000000-Full dose projections-30644'
+    target_img: 'data/mayo/L116/12-23-2021-NA-NA-02953/1.000000-Full Dose Images-83876'
+    slice_range: [90,121]
+  - patient_id: L123
+    proj: 'data/mayo/L123/08-23-2018-NA-NA-65679/1.000000-Full dose projections-26502'
+    target_img: 'data/mayo/L123/12-23-2021-NA-NA-92914/1.000000-Full Dose Images-30551'
+    slice_range: [15,46]
+
+validation_cases:
+  - patient_id: L125
+    proj: 'data/mayo/L125/08-22-2018-NA-NA-77790/1.000000-Full dose projections-12162'
+    target_img: 'data/mayo/L125/12-23-2021-NA-NA-02931/1.000000-Full Dose Images-83418'
+    slice_range: [75,106]
+  - patient_id: L131
+    proj: 'data/mayo/L131/08-22-2018-NA-NA-22166/1.000000-Full dose projections-54577'
+    target_img: 'data/mayo/L131/12-23-2021-NA-NA-11616/1.000000-Full Dose Images-51623'
+    slice_range: [19,50]
+  - patient_id: L134
+    proj: 'data/mayo/L134/08-23-2018-NA-NA-61596/1.000000-Full dose projections-06030'
+    target_img: 'data/mayo/L134/12-23-2021-NA-NA-03088/1.000000-Full Dose Images-13018'
+    slice_range: [62,93]
+  - patient_id: L145
+    proj: 'data/mayo/L145/08-29-2018-NA-NA-74060/1.000000-Full dose projections-87878'
+    target_img: 'data/mayo/L145/12-23-2021-NA-NA-12563/1.000000-Full Dose Images-25130'
+    slice_range: [15,46]
+
+reconstruction:
+  gpu_id: 0
+  filter_name: none
+  stream_filtering: true
+  cf_batch_size: 256
+  cf5_col_chunk: 128
+  z_chunk_size: 4
+  backproject_lambda_chunk_size: 16
+  lambda_range_method: pi_line
+  projection_downsample_factor: 1
+  hu_calibration: true
+  reverse_projection_order: false
+
+learnable_cf1:
+  enabled: false
+  absolute_residual: false
+  kernel_size_lambda: 5
+  kernel_size_w: 1
+  kernel_size_alpha: 5
+  residual_init_std: 0.0
+  lr: 1.0e-4
+  weight_decay: 0.0
+  regularization_weight: 1.0e-2
+  dc_weight: 1.0
+  residual_weight: 0.0
+
+adaptive_filter:
+  enabled: true
+  lr: 0.001
+  weight_decay: 0.0
+  n_freq_knots: 32
+  max_gain_change: 1.0
+  preserve_low_frequency_knots: 0
+  adaptation_strength: 1.0
+  lambda_curvature: 0.0
+  plot_window: true
+
+training:
+  lr_scheduler_enabled: true # ReduceLROnPlateau on validation loss
+  output_dir: outputs/train_liver
+  epochs: 100
+  optimizer: adamw
+  gradient_clip: 1.0
+  checkpoint_interval: 1
+  diagnostic_cases: validation_cases
+  cache_training_data: true
+  cache_validation_data: true
+  shuffle: true
+  seed: 1339
+  log_level: INFO
+  step_output_interval: 50
+  validation_unit: epoch
+  validation_interval: 1
+  save_epoch_zero_diagnostics: true # validate at epoch 0 and save diagnostics
+  early_stop: true
+  early_stop_patience: 10
+  early_stop_min_delta: 1.0e-4
+  early_stop_min_steps: 400
+  resume_from: null
+  initialize_from: null
+
+loss:
+  use_circular_fov_loss: true
+  circular_fov_diameter: 512
+  use_mse: true
+  lambda_mse: 2.0e-5
+  use_l1: false
+  lambda_l1: 1.0
+  use_ssim: true
+  lambda_ssim: 1.0
+  ssim_data_range: 3000.0
+  use_eagle: false
+  loss_hu_min: -1000.0
+  loss_hu_max: 2000.0

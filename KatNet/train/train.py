@@ -24,7 +24,15 @@ import torch
 import torch.nn.functional as F
 import yaml
 
-from Eagle_Loss.eagle_loss import Eagle_Loss
+try:
+    from Eagle_Loss.eagle_loss import Eagle_Loss
+except ImportError:  # optional: only needed when loss.use_eagle is true
+    class Eagle_Loss:  # type: ignore[no-redef]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            raise ImportError(
+                "loss.use_eagle requires the Eagle_Loss package "
+                "(https://github.com/sypsyp97/Eagle_Loss) on PYTHONPATH"
+            )
 from KatNet.layers.cf1 import DifferentiableCF1Curve
 from KatNet.layers.cf345 import CF345MergedModule
 from KatNet.layers.backprojection import KatsevichBackprojectionGPU
