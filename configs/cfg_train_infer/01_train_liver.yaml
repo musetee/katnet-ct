@@ -72,7 +72,7 @@ reconstruction:
   cf_batch_size: 256
   cf5_col_chunk: 128
   z_chunk_size: 4
-  backproject_lambda_chunk_size: 16
+  backproject_lambda_chunk_size: 64
   lambda_range_method: pi_line
   projection_downsample_factor: 1
   hu_calibration: true
@@ -103,7 +103,8 @@ adaptive_filter:
   plot_window: true
 
 training:
-  lr_scheduler_enabled: true # ReduceLROnPlateau on validation loss
+  lr_scheduler_enabled: true # ReduceLROnPlateau on validation loss, factor 0.5
+  lr_scheduler_patience: 5 # validation epochs
   output_dir: outputs/train_liver
   epochs: 100
   optimizer: adamw
