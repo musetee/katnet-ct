@@ -285,6 +285,13 @@ def solve_pwls_huber_numpy(
     return mu.astype(np.float32), info
 
 
+def _signed_span(coords: np.ndarray) -> float:
+    """``coords[-1] - coords[0]`` kept away from zero with its sign, so descending axes
+    (e.g. slice positions running head to foot) map to grid_sample coordinates correctly."""
+    span = float(coords[-1] - coords[0])
+    return span if abs(span) > 1e-6 else math.copysign(1e-6, span)
+
+
 def reconstruct_pwls_huber_diffct(
     sinogram: np.ndarray,
     geometry: SimpleNamespace,
@@ -483,9 +490,9 @@ def reconstruct_pwls_huber_diffct(
             x_s = cx + dz_s * (np.arange(Wx, dtype=np.float64) - 0.5 * (Wx - 1))
             y_orig = np.asarray(geometry.y_coord, dtype=np.float64)
             x_orig = np.asarray(geometry.x_coord, dtype=np.float64)
-            zt = torch.as_tensor(2.0 * (z_s - z_orig[0]) / max(z_orig[-1] - z_orig[0], 1e-6) - 1.0, device=dev, dtype=torch.float32)
-            yt = torch.as_tensor(2.0 * (y_s - y_orig[0]) / max(y_orig[-1] - y_orig[0], 1e-6) - 1.0, device=dev, dtype=torch.float32)
-            xt = torch.as_tensor(2.0 * (x_s - x_orig[0]) / max(x_orig[-1] - x_orig[0], 1e-6) - 1.0, device=dev, dtype=torch.float32)
+            zt = torch.as_tensor(2.0 * (z_s - z_orig[0]) / _signed_span(z_orig) - 1.0, device=dev, dtype=torch.float32)
+            yt = torch.as_tensor(2.0 * (y_s - y_orig[0]) / _signed_span(y_orig) - 1.0, device=dev, dtype=torch.float32)
+            xt = torch.as_tensor(2.0 * (x_s - x_orig[0]) / _signed_span(x_orig) - 1.0, device=dev, dtype=torch.float32)
             zz, yy, xx = torch.meshgrid(zt, yt, xt, indexing="ij")
             sg = torch.stack([xx, yy, zz], dim=-1)[None]
             x0_t = torch.as_tensor(x0_target_grid, device=dev, dtype=torch.float32)[None, None]

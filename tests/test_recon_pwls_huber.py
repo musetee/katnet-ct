@@ -69,3 +69,10 @@ def test_cli_defaults():
     args = build_parser().parse_args(["--proj-folder", "p"])
     assert (args.iterations, args.beta_rel, args.beta, args.weighting, args.warm_start) == (
         25, 1e-3, None, "transmission", "wfbp")
+
+
+def test_signed_span_keeps_descending_axes():
+    from KatNet.baseline.recon_pwls_huber import _signed_span
+    assert _signed_span(np.array([500.0, 41.0])) == -459.0
+    assert _signed_span(np.array([1.0, 3.0])) == 2.0
+    assert _signed_span(np.array([2.0])) == 1e-6
