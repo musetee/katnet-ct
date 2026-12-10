@@ -1,5 +1,7 @@
+<h1 align="center">KatNet</h1>
+
 <p align="center">
-  <img src="docs/assets/katnet_hero_cover.png" alt="KatNet: Differentiable Katsevich Reconstruction for Real Helical CT Projection Data" width="100%">
+  <b>Differentiable Katsevich reconstruction for real helical CT projection data</b>
 </p>
 
 <p align="center">
