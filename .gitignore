@@ -3,6 +3,7 @@ build/*
 *.tif
 *.whl
 *.png
+!docs/assets/*.png
 *.egg-info*
 *__pycache__*
 *.tiff
