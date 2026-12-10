@@ -32,14 +32,14 @@ projection DICOM -> dataset readers -> geometry
 Run from the repository root:
 
 ```powershell
-python -m KatNet.train.train --config path/to/train.yaml
-python -m KatNet.train.train --config path/to/infer.yaml
+python -m KatNet.train.train --config configs/cfg_train_infer/01_train_liver.yaml
+python -m KatNet.train.train --config configs/cfg_train_infer/02_infer_liver.yaml
 ```
 
-Both commands use the same entry point; an inference configuration sets
-`training.evaluate_only: true`. The YAML configurations of the runs reported
-in the paper are not part of this release. See
-[train/README.md](train/README.md) for the module layout.
+Both commands use the same entry point; the inference configuration sets
+`training.evaluate_only: true`. These two files are the configurations of the
+patient study in the paper. See [train/README.md](train/README.md) for the
+module layout.
 
 Training-analysis plots are also available as
 `KatNet.train.plot_learned_components`,
