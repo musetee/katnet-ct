@@ -1,7 +1,7 @@
 # Katsevich reconstruction with a flying focal spot: the two helices
 
 This page explains what `recon_kat --ffs two-helix` does and why. For the command itself see
-[the README](../README.MD#flying-focal-spot-in-katsevich-reconstruction).
+[the calibration guide](scanner_cards_and_calibration.md#flying-focal-spot-in-katsevich-reconstruction).
 
 ## One scan, two helices
 
