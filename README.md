@@ -31,7 +31,7 @@ KatNet is a PyTorch framework that connects measured helical projections, scanne
 - **One pipeline from projections to images.** Reads DICOM-CT-PD projection data and reconstructs on the vendor image grid, so results can be compared with the vendor images voxel by voxel.
 - **Analytical steps stay analytical.** Differentiation (`CF1`), rebinning, Hilbert filtering and backprojection follow the Katsevich algorithm; gradients flow through all of them.
 - **A small learnable window.** A frequency-domain apodization window in the Hilbert-filtering step (`CF4`, 32 knots in the paper) is learned from reference images and frozen for inference.
-- **Baselines on the same geometry.** Helical FDK, and SIRT and CGLS through [diffct](https://github.com/sypsyp97/diffct), use the same scanner geometry and output grid.
+- **Baselines on the same geometry.** Helical FDK, single-slice rebinning with filtered backprojection (Rebin+FBP), and SIRT and CGLS through [diffct](https://github.com/sypsyp97/diffct) use the same scanner geometry and output grid.
 - **Scanner cards.** Scanner-specific conventions live in small, replaceable profiles; cards for the public Mayo Clinic data are included, and private cards can be loaded as plugins.
 
 ## Pipeline
@@ -91,7 +91,7 @@ python -m KatNet.baseline.recon_fdk --help
 python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020.yaml
 ```
 
-Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command, and see [Scope of this release](#scope-of-this-release) for the `rebin` method.
+Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command; its `methods` entry selects Katsevich, helical FDK and Rebin+FBP.
 
 ### 4. Run the tests
 
@@ -131,7 +131,7 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 | [`KatNet/layers/`](KatNet/layers) | Differentiable `CF1`–`CF6` filtering and chunked PI-line backprojection |
 | [`KatNet/train/`](KatNet/train) | Training and inference for the learnable Hilbert window ([guide](KatNet/train/README.md)) |
 | [`KatNet/dataset/`](KatNet/dataset) | DICOM-CT-PD reader, helical geometry and scanner cards ([guide](KatNet/dataset/scanner_cards/README.md)) |
-| [`KatNet/baseline/`](KatNet/baseline) | Command-line reconstruction: Katsevich, helical FDK, SIRT, CGLS, batch runs and centre calibration |
+| [`KatNet/baseline/`](KatNet/baseline) | Command-line reconstruction: Katsevich, helical FDK, Rebin+FBP, SIRT, CGLS, batch runs and centre calibration |
 | [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation from the projections themselves |
 | [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel that follows the `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
 | [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, writing your own scanner card, multi-GPU CGLS |
@@ -141,7 +141,6 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 
 - **Included:** the reconstruction framework, the learnable-window trainer, the baselines listed above, and scanner cards for the public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
 - **Not included:** scanner-specific settings and data of the photon-counting CT phantom study, and the YAML configurations of the training runs reported in the paper.
-- **`rebin` method:** the Rebin+FBP entry of `recon_batch` needs a module that is not part of this release. Remove `rebin` from `methods` in the YAML file to run the Katsevich and FDK reconstructions.
 
 ## License and attribution
 

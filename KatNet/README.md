@@ -21,8 +21,8 @@ projection DICOM -> dataset readers -> geometry
 - `dataset/scanner_cards/`: scanner/data-specific geometry conventions behind
   the unchanged `build_geometry_dict` API; see its [README](dataset/scanner_cards/README.md).
 - `io.py`: shared scan loading, calibration, TIFF, and DICOM output.
-- `baseline/`: Katsevich, helical FDK, SIRT and CGLS (through diffct), helical
-  rebinning utilities, centre calibration, and batch tools.
+- `baseline/`: Katsevich, helical FDK, Rebin+FBP, SIRT and CGLS (through
+  diffct), centre calibration, and batch tools.
 - `calibration/`: detector column-centre estimation from the projections.
 - `train/`: mature CF4-window training/inference, optional learnable CF1,
   training losses, scheduling, plotting, and resource-report helpers.
@@ -166,14 +166,11 @@ configure_logging(
 python -m KatNet.baseline.recon_kat --help
 python -m KatNet.baseline.recon_batch --config path/to/reconstruction.yaml
 python -m KatNet.baseline.recon_fdk --help
+python -m KatNet.baseline.recon_rebin_fanbeam_curved --help
 python -m KatNet.baseline.recon_sirt --help
 python -m KatNet.baseline.recon_cgls --help
 python -m KatNet.baseline.calibrate_center --help
 ```
-
-The `rebin` method of `recon_batch` (Rebin+FBP) needs a module that is not
-part of this release; remove `rebin` from `methods` in the YAML file to run
-the Katsevich and FDK reconstructions.
 
 The SIRT command is a standalone iterative validation path; it is not part of
 `recon_batch`. It reuses KatNet's scanner and reconstruction geometry and runs
@@ -219,6 +216,12 @@ output_dir/
       reconstruction.tiff (or the DICOM slices directly)
     patient_01/ld_report/
       fdk_timing.log
+      gpu_memory.log
+  rebin/
+    patient_01/ld/
+      reconstruction.tiff (or the DICOM slices directly)
+    patient_01/ld_report/
+      rebin_curved_fanbeam_timing.log
       gpu_memory.log
 ```
 
