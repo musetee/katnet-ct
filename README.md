@@ -199,7 +199,24 @@ python -m KatNet.baseline.recon_cgls \
 python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020.yaml
 ```
 
-Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command; its `methods` entry selects Katsevich, Helical FDK, and Rebin+FBP.
+Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command; it runs Katsevich, whose built-in HU conversion is correct.
+
+#### HU calibration for Helical FDK and Rebin+FBP
+
+The raw values of Helical FDK and Rebin+FBP are not on the Katsevich attenuation scale, so the built-in HU conversion gives wrong values for them. Reconstruct them without it, then map them to HU with a two-ROI linear calibration (`a · x + b`, one ROI in soft tissue and one in air) fitted on separate calibration cases:
+
+```bash
+# 1. Raw float TIFF reconstructions (no_hu_calibration: true, save_dicom: false)
+python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020_fdk_rebin.yaml
+
+# 2. Fit a and b on the calibration cases L110 and L114 against the vendor images
+python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/fdk_fit.yaml
+python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/rebin_fit.yaml
+
+# 3. Apply the fitted factors to the other cases
+python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/fdk_apply.yaml
+python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/rebin_apply.yaml
+```
 
 ### 4. Run the tests
 
@@ -248,7 +265,7 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 | [`KatNet/train/`](KatNet/train) | Training and inference for the learnable Hilbert window ([guide](KatNet/train/README.md)) |
 | [`KatNet/dataset/`](KatNet/dataset) | DICOM-CT-PD reader, helical geometry, and scanner cards ([guide](KatNet/dataset/scanner_cards/README.md)) |
 | [`KatNet/baseline/`](KatNet/baseline) | CLI reconstruction: Katsevich, Helical FDK, Rebin+FBP, SIRT, CGLS, batch runs, and centre calibration |
-| [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation directly from measured projections |
+| [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation from measured projections, and the two-ROI HU calibration for Helical FDK and Rebin+FBP |
 | [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel following `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
 | [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, custom scanner cards, and multi-GPU CGLS |
 | [`docs/ffs_two_helix.md`](docs/ffs_two_helix.md) | Flying focal spot as two interleaved helices (`--ffs two-helix`) |

@@ -17,5 +17,7 @@ cases:
     img_folder: 'data\mayo\C001\02-04-2022-NA-NA-00775\304.000000-Full Dose Images-32775'
     report_subfolder: C001\fd_report
     dicom_subfolder: C001\fd
-    methods: [katsevich, fdk, rebin]
+    # Katsevich only: its built-in HU conversion (hu_factor) is correct. Helical FDK and Rebin+FBP
+    # need the two-ROI HU calibration instead; see configs/recon_mayo_2020_fdk_rebin.yaml.
+    methods: [katsevich]
 
