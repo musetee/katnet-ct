@@ -49,6 +49,7 @@ def backproject_chunk(
     row_coords,
     device: torch.device,
     dtype: torch.dtype,
+    interp_mode: str = "bilinear",
 ) -> torch.Tensor:
     """Backproject one lambda subchunk of filtered detector data.
 
@@ -56,6 +57,8 @@ def backproject_chunk(
     Rays landing outside the physical detector ``[0, cols-1] x [0, rows-1]``
     contribute strictly zero rather than clamping to boundary pixels.
     """
+    if interp_mode not in {"bilinear", "bicubic"}:
+        raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
     B_lambda = int(g6_subchunk.shape[0])
     Bz = int(z_chunk.numel())
     H = int(x_vox.shape[2])
@@ -107,7 +110,7 @@ def backproject_chunk(
         .reshape(B_lambda * Bz, 1, detector_rows, detector_cols)
     )
     sampled = F.grid_sample(
-        det, grid, mode="bilinear", padding_mode="zeros", align_corners=True
+        det, grid, mode=interp_mode, padding_mode="zeros", align_corners=True
     ).reshape(B_lambda, Bz, H, W)
 
     # Zero out-of-detector rays strictly (no border smear, no half-pixel outside ramp).
@@ -148,15 +151,21 @@ def katsevich_backproject(
     backproject_lambda_chunk_size: int = 8,
     g_filtered_provider=None,
     backproject_fn: Callable = backproject_chunk,
+    interp_mode: str = "bilinear",
 ) -> torch.Tensor:
     """Backproject one ``z`` chunk; returns ``(Bz, H, W)``.
 
-    Filtered view ``k`` is placed at transverse angle
-    ``view_angles[k] + 0.5 * delta_s`` and source height ``source_z[k]``,
-    matching the half-step CF1 convention.
+    Filtered view ``k`` is placed at the CF1 half-step midpoint: transverse
+    angle ``view_angles[k] + 0.5 * delta_s`` and source height
+    ``source_z[k] + (pitch_per_turn_orig / (2*pi)) * (0.5 * delta_s)``.
     """
+    if interp_mode not in {"bilinear", "bicubic"}:
+        raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
     dev = torch.device(device) if device is not None else x_vox.device
     z_pos_source = torch.as_tensor(source_z - float(z_offset), device=dev, dtype=dtype)
+    z_pos_filtered = z_pos_source + (float(pitch_per_turn_orig) / (2.0 * torch.pi)) * (
+        0.5 * float(delta_s)
+    )
     z_chunk_t = (torch.as_tensor(z_chunk, device=dev, dtype=dtype) - float(z_offset))
     lambdas_t = torch.as_tensor(view_angles - float(lambda_0), device=dev, dtype=dtype)
     phi_all = float(lambda_0) + lambdas_t + 0.5 * float(delta_s)
@@ -190,9 +199,6 @@ def katsevich_backproject(
         )
     elif lambda_range_method == "approx_pi_line":
         theta_filtered = lambdas_t + 0.5 * float(delta_s)
-        z_filtered = z_pos_source + (float(pitch_per_turn_orig) / (2.0 * torch.pi)) * (
-            0.5 * float(delta_s)
-        )
         lambda_start_idx, lambda_end_idx, index_theta = find_lambda_range_by_approximate_pi_line(
             x=x,
             y=y,
@@ -200,7 +206,7 @@ def katsevich_backproject(
             delta_s=float(delta_s),
             lambda_0=float(lambda_0),
             theta_all=theta_filtered,
-            z_pos_source=z_filtered,
+            z_pos_source=z_pos_filtered,
             total_projs=total_projs,
             R0=float(sod),
             D=float(sdd),
@@ -211,7 +217,7 @@ def katsevich_backproject(
             raise ValueError("td_mask is required when lambda_range_method='td_window'")
         lambda_start_idx, lambda_end_idx = estimate_lambda_range(
             z_chunk=z_chunk_t,
-            z_pos_source=z_pos_source,
+            z_pos_source=z_pos_filtered,
             N_lambda=total_projs,
             N_w=int(detector_rows),
             d_w=float(detector_psize_w),
@@ -262,9 +268,9 @@ def katsevich_backproject(
         e_idx = lam_start + local_end
         cos_phi = cos_all[s_idx:e_idx].view(-1, 1, 1, 1)
         sin_phi = sin_all[s_idx:e_idx].view(-1, 1, 1, 1)
-        z_pos = z_pos_source[s_idx:e_idx].view(-1, 1, 1, 1)
+        z_pos = z_pos_filtered[s_idx:e_idx].view(-1, 1, 1, 1)
 
-        f_chunk = f_chunk + backproject_fn(
+        bp_kwargs = dict(
             g6_subchunk=g6_subchunk,
             delta_s=float(delta_s),
             index_theta_subchunk=index_theta_subchunk,
@@ -286,6 +292,9 @@ def katsevich_backproject(
             device=dev,
             dtype=dtype,
         )
+        if backproject_fn is backproject_chunk or interp_mode != "bilinear":
+            bp_kwargs["interp_mode"] = interp_mode
+        f_chunk = f_chunk + backproject_fn(**bp_kwargs)
 
     return f_chunk
 

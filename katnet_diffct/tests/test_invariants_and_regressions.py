@@ -608,3 +608,83 @@ def test_hilbert_adapter_does_not_swallow_internal_typeerror():
     assert torch.allclose(cf345_filter(g1, plan=plan, hilbert_adapter=TwoArgModuleAdapter()), 0.5 * ref, atol=1e-5)
     with pytest.raises(TypeError, match="inner module bug"):
         cf345_filter(g1, plan=plan, hilbert_adapter=BrokenTwoArgModuleAdapter())
+
+
+# ---------------------------------------------------------------------------
+# CF1 half-step source_z alignment & opt-in bicubic high-pitch sharpness
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("reverse_angles", [False, True])
+def test_backprojection_cf1_halfstep_z_centering(reverse_angles: bool):
+    """Thin axial disc at z=0 must reconstruct centered at z=0 under high-pitch sparse views."""
+    traj, angles, src, pix, surface = _make_scan_and_pixels(
+        mode="curve",
+        sod=595.0,
+        sdd=1085.6,
+        u_cols=64,
+        v_rows=96,
+        du_mm=4.4 * (1085.6 / 595.0),
+        dv_mm=1.2 * (1085.6 / 595.0),
+        n_views=192,
+        turns=2.0,
+        pitch=115.2,
+        reverse_angles=reverse_angles,
+    )
+    disc = [water_cylinder(radius=12.0, half_length=0.5)]
+    sino = torch.from_numpy(analytic_projections(src, pix, disc).astype(np.float32))
+    vol = katsevich(
+        sino,
+        traj,
+        volume_shape=(25, 9, 9),
+        angles=angles,
+        detector_spacing=(4.4 * (1085.6 / 595.0), 1.2 * (1085.6 / 595.0)),
+        voxel_spacing=(0.4, 1.5, 1.5),
+        detector_surface=surface,
+        pitch=115.2,
+        z_chunk_size=25,
+    )
+    profile = vol[:, 4, 4].numpy()
+    z_coords = (np.arange(25) + 0.5 - 25 / 2.0) * 0.4
+    peak_z = float(z_coords[int(np.argmax(profile))])
+    # Without +0.5*dz_view alignment (dz_view = 1.2 mm), peak shifts by ~-0.6 mm.
+    assert abs(peak_z) <= 0.25, f"axial peak shifted to {peak_z:+.3f} mm (reverse={reverse_angles})"
+
+
+def test_bicubic_interp_mode_sharpens_high_pitch_ssp_and_autograd():
+    """Opt-in interp_mode='bicubic' narrows high-pitch axial SSP, stays differentiable, and rejects invalid modes."""
+    traj, angles, src, pix, surface = _make_scan_and_pixels(
+        mode="curve",
+        sod=595.0,
+        sdd=1085.6,
+        u_cols=64,
+        v_rows=96,
+        du_mm=4.4 * (1085.6 / 595.0),
+        dv_mm=1.2 * (1085.6 / 595.0),
+        n_views=192,
+        turns=2.0,
+        pitch=115.2,
+    )
+    disc = [water_cylinder(radius=12.0, half_length=0.5)]
+    sino_np = analytic_projections(src, pix, disc).astype(np.float32)
+
+    sino_lin = torch.from_numpy(sino_np)
+    sino_cub = torch.from_numpy(sino_np).requires_grad_(True)
+    kw = dict(
+        volume_shape=(25, 9, 9),
+        angles=angles,
+        detector_spacing=(4.4 * (1085.6 / 595.0), 1.2 * (1085.6 / 595.0)),
+        voxel_spacing=(0.4, 1.5, 1.5),
+        detector_surface=surface,
+        pitch=115.2,
+        z_chunk_size=25,
+    )
+    vol_lin = katsevich(sino_lin, traj, interp_mode="bilinear", **kw)
+    vol_cub = katsevich(sino_cub, traj, interp_mode="bicubic", **kw)
+    vol_cub.sum().backward()
+    assert sino_cub.grad is not None and torch.isfinite(sino_cub.grad).all()
+    assert float(sino_cub.grad.abs().max().item()) > 0.0
+    # Bicubic must retain a sharper axial peak on the thin disc than bilinear
+    assert float(vol_cub[:, 4, 4].max().item()) > float(vol_lin[:, 4, 4].max().item())
+    with pytest.raises(ValueError, match="interp_mode"):
+        katsevich(sino_lin, traj, interp_mode="nearest", **kw)

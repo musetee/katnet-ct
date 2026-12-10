@@ -31,6 +31,7 @@ class KatsevichBackprojectionGPU(nn.Module):
         self,
         backproject_lambda_chunk_size: int = 8,
         lambda_range_method: str = "pi_line",
+        interp_mode: str = "bilinear",
     ):
         super().__init__()
         self.backproject_lambda_chunk_size = int(backproject_lambda_chunk_size)
@@ -38,7 +39,10 @@ class KatsevichBackprojectionGPU(nn.Module):
             raise ValueError(
                 "lambda_range_method must be 'pi_line', 'approx_pi_line', or 'td_window'"
             )
+        if interp_mode not in {"bilinear", "bicubic"}:
+            raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
         self.lambda_range_method = lambda_range_method
+        self.interp_mode = str(interp_mode)
 
     def forward(
         self,
@@ -107,6 +111,7 @@ class KatsevichBackprojectionGPU(nn.Module):
             lambda_range_method=self.lambda_range_method,
             backproject_lambda_chunk_size=self.backproject_lambda_chunk_size,
             g_filtered_provider=g_filtered_provider,
+            interp_mode=self.interp_mode,
         )
 
 

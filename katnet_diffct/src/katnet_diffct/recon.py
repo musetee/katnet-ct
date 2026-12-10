@@ -41,6 +41,7 @@ def katsevich(
     cf5_col_chunk=128,
     backproject_chunk_size=4,
     psi_samples=None,
+    interp_mode="bilinear",
     device=None,
     dtype=None,
 ) -> torch.Tensor:
@@ -136,6 +137,7 @@ def katsevich(
             filter_name=filter_name,
             window=window_callable,
             cf5_col_chunk=int(cf5_col_chunk),
+            interp_mode=interp_mode,
         )
         return filtered[: batch_end - batch_start]
 
@@ -191,6 +193,7 @@ def katsevich(
             lambda_range_method=lambda_range,
             backproject_lambda_chunk_size=backproject_chunk_size,
             g_filtered_provider=cached_provider,
+            interp_mode=interp_mode,
         )
         z_chunks.append(f_chunk)
 
