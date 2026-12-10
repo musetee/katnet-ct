@@ -129,6 +129,8 @@ All nine methods share the same `DICOM-CT-PD` reader, scanner cards, detector-ce
 
 Also available as Python functions in [`KatNet/baseline/recon_circular_fdk.py`](KatNet/baseline/recon_circular_fdk.py): full-scan **circular FDK** for simulated circular orbits, and helical **Parker short-scan FDK** (pass `gamma_m_deg=fan_half_angle_deg(geometry)` for clinical scanners).
 
+**Bone beam-hardening correction** ([`KatNet/correction/beam_hardening.py`](KatNet/correction/beam_hardening.py)): a two-pass correction for water-precorrected data, after Joseph and Spital (1978). The first pass segments bone and forward-projects it with `diffct`, a 120 kVp spectrum and NIST attenuation lookup table corrects every line integral, and the second pass reconstructs again (WFBP in `python -m KatNet.correction.beam_hardening`). The spectrum is a generic stand-in, so on clinical data the correction is approximate.
+
 ---
 
 ## Interactive demos
@@ -271,6 +273,7 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 | [`KatNet/dataset/`](KatNet/dataset) | DICOM-CT-PD reader, helical geometry, and scanner cards ([guide](KatNet/dataset/scanner_cards/README.md)) |
 | [`KatNet/baseline/`](KatNet/baseline) | CLI reconstruction: Katsevich, Helical FDK, Rebin+FBP, WFBP, FS-Hybrid, SIRT, CGLS, PWLS-Huber, batch runs, and centre calibration |
 | [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation from measured projections, and the two-ROI HU calibration for Helical FDK and Rebin+FBP |
+| [`KatNet/correction/`](KatNet/correction) | Two-pass bone beam-hardening correction with its spectrum and NIST attenuation tables |
 | [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel following `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
 | [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, custom scanner cards, and multi-GPU CGLS |
 | [`docs/ffs_two_helix.md`](docs/ffs_two_helix.md) | Flying focal spot as two interleaved helices (`--ffs two-helix`) |
