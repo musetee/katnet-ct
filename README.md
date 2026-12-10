@@ -127,6 +127,8 @@ All nine methods share the same `DICOM-CT-PD` reader, scanner cards, detector-ce
 | **CGLS (`diffct`)** | Iterative (1–N GPUs) | — | Padded-grid conjugate-gradient least squares with `torchrun` multi-GPU | `python -m KatNet.baseline.recon_cgls` |
 | **PWLS-Huber (`diffct`)** | Model-based iterative (1 GPU) | — | Penalized weighted least squares with a 3-D Huber edge-preserving prior (Thibault 2007), SQS-preconditioned conjugate gradient, WFBP warm start | `python -m KatNet.baseline.recon_pwls_huber` |
 
+Also available as Python functions in [`KatNet/baseline/recon_circular_fdk.py`](KatNet/baseline/recon_circular_fdk.py): full-scan **circular FDK** for simulated circular orbits, and helical **Parker short-scan FDK** (pass `gamma_m_deg=fan_half_angle_deg(geometry)` for clinical scanners).
+
 ---
 
 ## Interactive demos
