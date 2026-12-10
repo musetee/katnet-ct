@@ -1,63 +1,163 @@
-<h1 align="center">KatNet</h1>
-
 <p align="center">
-  <b>Differentiable Katsevich reconstruction for real helical CT projection data</b>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/katnet_hero_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/katnet_hero_light.svg">
+    <img src="docs/assets/katnet_hero_dark.svg" alt="KatNet: Differentiable Katsevich Reconstruction for Real Helical CT Projection Data" width="100%">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://katnet.musetee.org"><img src="https://img.shields.io/badge/demo-katnet.musetee.org-0ea5e9" alt="Live demo"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776ab" alt="Python 3.11 | 3.12">
-  <img src="https://img.shields.io/badge/PyTorch-2.5%20%7C%202.7-ee4c2c" alt="PyTorch 2.5 | 2.7">
-  <img src="https://img.shields.io/badge/paper-submitted%20to%20PMB-lightgrey" alt="Paper: submitted to Physics in Medicine &amp; Biology">
+  <a href="https://katnet.musetee.org"><img src="https://img.shields.io/badge/Live%20Demo-katnet.musetee.org-0ea5e9?style=flat-square" alt="Live demo"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-2563eb?style=flat-square" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776ab?style=flat-square" alt="Python 3.11 | 3.12">
+  <img src="https://img.shields.io/badge/PyTorch-2.5%20%7C%202.7-ee4c2c?style=flat-square" alt="PyTorch 2.5 | 2.7">
+  <img src="https://img.shields.io/badge/Paper-Submitted%20to%20PMB-64748b?style=flat-square" alt="Paper: submitted to Physics in Medicine &amp; Biology">
 </p>
 
 <p align="center">
-  <a href="#interactive-demos">Demos</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#python-api">Python API</a> ·
-  <a href="#repository-map">Repository map</a> ·
-  <a href="#citation">Citation</a>
+  <a href="#interactive-demos"><b>Demos</b></a> ·
+  <a href="#pipeline"><b>Pipeline</b></a> ·
+  <a href="#reconstruction-gallery"><b>Gallery</b></a> ·
+  <a href="#reconstruction-methods"><b>Methods</b></a> ·
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#python-api"><b>Python API</b></a> ·
+  <a href="#repository-map"><b>Repository map</b></a> ·
+  <a href="#citation"><b>Citation</b></a>
 </p>
 
-KatNet is a PyTorch framework that connects measured helical projections, scanner geometry and the vendor image grid in one differentiable pipeline. Every step of the Katsevich reconstruction (`CF1`–`CF6` and the PI-line backprojection) is a PyTorch module, so parameters inside the analytical reconstruction can be optimised directly against reference images.
+KatNet is a PyTorch framework that connects measured helical CT projections, scanner geometry, and the vendor image grid inside a single differentiable pipeline. Every analytical stage of the exact Katsevich algorithm (`CF1`–`CF6` and chunked PI-line backprojection) is implemented as a PyTorch module, allowing physical parameters inside the reconstruction—such as a 32-knot Hilbert apodization window—to be optimized directly against reference images with zero neural network layers.
 
 <p align="center">
-  <img src="docs/assets/katnet_3d_cinema.gif" alt="KatNet reconstruction of a public clinical helical CT scan, shown as a 3D volume with a synchronized axial slice" width="96%"/>
+  <a href="https://katnet.musetee.org/3d">
+    <img src="docs/assets/katnet_3d_cinema.gif" alt="KatNet reconstruction of a public clinical helical CT scan, shown as a 3D volume with a synchronized axial slice" width="96%"/>
+  </a>
+  <br>
+  <sub>
+    Interactive 3D volume of a public clinical helical CT scan with a synchronized axial slice.
+    Try it live in the browser: <a href="https://katnet.musetee.org/3d"><b>3D CT Equalizer</b></a> · <a href="https://katnet.musetee.org/geometry"><b>Helical Geometry Playground</b></a>
+  </sub>
 </p>
+
+---
 
 ## Highlights
 
-- **One pipeline from projections to images.** Reads DICOM-CT-PD projection data and reconstructs on the vendor image grid, so results can be compared with the vendor images voxel by voxel.
-- **Analytical steps stay analytical.** Differentiation (`CF1`), rebinning, Hilbert filtering and backprojection follow the Katsevich algorithm; gradients flow through all of them.
-- **A small learnable window.** A frequency-domain apodization window in the Hilbert-filtering step (`CF4`, 32 knots in the paper) is learned from reference images and frozen for inference.
-- **Baselines on the same geometry.** Helical FDK, single-slice rebinning with filtered backprojection (Rebin+FBP), and SIRT and CGLS through [diffct](https://github.com/sypsyp97/diffct) use the same scanner geometry and output grid.
-- **Scanner cards.** Scanner-specific conventions live in small, replaceable profiles; cards for the public Mayo Clinic data are included, and private cards can be loaded as plugins.
+- **One pipeline from projections to vendor grids.** Reads measured `DICOM-CT-PD` helical projections and reconstructs directly onto the clinical vendor image grid for voxel-by-voxel comparison.
+- **Analytical physics stays analytical.** View differentiation (`CF1`), cosine weighting (`CF2`), κ-line rebinning (`CF3`), Hilbert filtering (`CF4`), backward interpolation (`CF5`), detector weighting (`CF6`), and PI-line backprojection remain exact PyTorch operators with full autograd support.
+- **32 learnable knots, zero neural layers.** A lightweight frequency-domain apodization window in `CF4` (32 knots in the paper) learns vendor-matched sharpness and noise suppression end-to-end, then freezes for deterministic inference.
+- **Analytical and iterative baselines on identical geometry.** Exact Katsevich, Helical FDK, single-slice Rebin+FBP, plus iterative SIRT and multi-GPU CGLS via [diffct](https://github.com/sypsyp97/diffct) all share the same scanner cards, detector-center calibration, and output grid.
+- **Modular scanner cards & flying focal spot.** Scanner-specific conventions live in small replaceable profiles—cards for public Mayo Clinic GE and Siemens (`z-FFS`) data are built in, and custom cards plug in cleanly.
+
+---
 
 ## Pipeline
 
-```mermaid
-flowchart LR
-    P["DICOM-CT-PD<br/>projections"] --> G["Scanner card<br/>and geometry"]
-    G --> C12["CF1 differentiation<br/>CF2 length weighting"]
-    C12 --> C3["CF3 forward<br/>rebinning"]
-    C3 --> C4["CF4 Hilbert filtering<br/>+ learnable window"]
-    C4 --> C56["CF5 backward interpolation<br/>CF6 detector weighting"]
-    C56 --> B["PI-line<br/>backprojection"]
-    B --> V["Volume on the<br/>vendor image grid"]
-    style C4 fill:#fff4ed,stroke:#d9480f,stroke-width:2px
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/katnet_pipeline_dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/katnet_pipeline_light.svg">
+    <img src="docs/assets/katnet_pipeline_dark.svg" alt="KatNet differentiable Katsevich reconstruction pipeline and autograd gradient loop" width="100%">
+  </picture>
+</p>
 
-During training, an image-domain loss against the vendor reference images updates only the window in `CF4`. All other steps keep their analytical form.
+During training, an image-domain loss against clinical vendor reference images backpropagates through the exact analytical backprojector (`BP`), `CF6`, and `CF5` to update only the 32 frequency knots in `CF4`. All other steps keep their exact analytical form and can also be called standalone without any learned window.
+
+---
+
+## Reconstruction gallery
+
+All examples below are reconstructed from real, publicly available helical clinical CT projections in the Mayo Clinic *Low Dose CT Image and Projection Data* collection ([LDCT-and-Projection-data](https://doi.org/10.7937/9NPB-2637), TCIA).
+
+### 1. Classical analytical methods vs. 32-knot KatNet (Liver CT)
+
+Axial liver slice comparing classical analytical baselines (**Katsevich**, **Helical FDK**, **Rebin+FBP**) against **KatNet** (learned 32-knot Hilbert window) on the exact same clinical vendor grid, with zoomed liver lesion ROI and signed error maps (`±200 HU`):
+
+<p align="center">
+  <img src="docs/assets/gallery_analytical_liver.png" alt="Comparison of Vendor reference, Katsevich, Helical FDK, Rebin+FBP, and KatNet on public Mayo Clinic helical liver CT" width="100%">
+</p>
+
+**Hold-out test set summary** (10 clinical liver CT patients, LDCT2020, evaluated voxel-by-voxel against vendor DICOMs):
+
+| Method | Category | MAE (HU) ↓ | PSNR (dB) ↑ | SSIM ↑ |
+| :--- | :--- | :---: | :---: | :---: |
+| Rebin+FBP | Classical analytical | 48.26 ± 8.52 | 32.92 ± 1.24 | 0.8236 ± 0.0491 |
+| Helical FDK | Classical analytical | 40.69 ± 7.37 | 33.77 ± 1.12 | 0.8961 ± 0.0249 |
+| Katsevich (No Window) | Exact analytical | 40.98 ± 6.66 | 33.55 ± 1.10 | 0.8662 ± 0.0301 |
+| Katsevich (Blackman) | Handcrafted window | 27.06 ± 4.09 | 35.53 ± 0.91 | 0.9393 ± 0.0132 |
+| Katsevich (Nuttall) | Handcrafted window | 26.75 ± 4.00 | 35.32 ± 0.89 | 0.9417 ± 0.0119 |
+| **KatNet (32-Knot Learned)** | **Differentiable analytical** | **25.85 ± 4.04** | **35.72 ± 0.92** | **0.9435 ± 0.0123** |
+
+<details>
+<summary><b>View Hilbert apodization window ablation (No Window · Nuttall · Blackman · Learned 32-Knot)</b></summary>
+<br>
+<p align="center">
+  <img src="docs/assets/gallery_window_ablation.png" alt="Ablation of Hilbert apodization windows: No Window, Nuttall, Blackman, and Learned 32-Knot Window" width="100%">
+</p>
+</details>
+
+### 2. Analytical vs. iterative reconstruction on the shared geometry (Chest CT)
+
+Using the identical scanner card and `512 × 512 × 314` clinical output grid on public Mayo Clinic chest case `C001` (GE Discovery CT750 HD), KatNet pairs exact single-pass **Katsevich** reconstruction with GPU iterative **SIRT** and **CGLS** powered by [diffct](https://github.com/sypsyp97/diffct):
+
+<p align="center">
+  <img src="docs/assets/gallery_iterative_chest.png" alt="Shared-geometry comparison of Vendor reference, Katsevich, diffct SIRT (100 iterations), and diffct CGLS (30 iterations) on Mayo Clinic Chest CT C001" width="100%">
+</p>
+
+<sub>
+  Note: SIRT (100 iterations, non-negative) and CGLS (30 iterations) shown above are unregularized single-GPU baselines on the clinical image grid without truncation padding—illustrating alignment on the exact same scanner-card geometry rather than a tuned regularized MBIR upper bound.
+</sub>
+
+### 3. Multi-vendor iterative CGLS semi-convergence (GE & Siemens `z-FFS`)
+
+With a padded solver grid covering the full helix and cone (`KatNet.baseline.recon_cgls`), multi-GPU `diffct` CGLS handles both **GE Discovery CT750 HD** (`C001`) and **Siemens Definition Flash with z-flying focal spot** (`C002`). Early iterates (`20`–`50`) match clinical smoothness closely, while unregularized convergence (`480`–`1400` iterations) sharpens anatomy while amplifying projection noise (classic semi-convergence):
+
+<p align="center">
+  <img src="docs/assets/gallery_cgls_multivendor.png" alt="Multi-vendor diffct CGLS iterations on GE Discovery CT750 HD (C001) and Siemens Definition Flash with z-FFS (C002)" width="100%">
+</p>
+
+---
+
+## Reconstruction methods
+
+All six methods share the same `DICOM-CT-PD` reader, scanner cards, detector-center calibration, and HU-calibrated output grid:
+
+| Method | Family | Autograd | Key characteristic | Entry point |
+| :--- | :--- | :---: | :--- | :--- |
+| **KatNet (32-Knot)** | Differentiable analytical | ✅ | End-to-end learned frequency window in `CF4`, frozen at inference | `python -m KatNet.train.train` |
+| **Katsevich** | Exact analytical | ✅ | Exact PI-line helical reconstruction (`CF1`–`CF6` + BP), optional windows | `python -m KatNet.baseline.recon_kat` |
+| **Helical FDK** | Classical analytical | — | Approximate weighted helical Feldkamp–Davis–Kress baseline | `python -m KatNet.baseline.recon_fdk` |
+| **Rebin+FBP** | Classical analytical | — | Single-slice helical-to-fan rebinning with curved-detector FBP | `python -m KatNet.baseline.recon_rebin_fanbeam_curved` |
+| **SIRT (`diffct`)** | Iterative | — | Row/column-normalized SIRT on matched `diffct` cone-beam projector | `python -m KatNet.baseline.recon_sirt` |
+| **CGLS (`diffct`)** | Iterative (1–N GPUs) | — | Padded-grid conjugate-gradient least squares with `torchrun` multi-GPU | `python -m KatNet.baseline.recon_cgls` |
+
+---
 
 ## Interactive demos
 
-Both demos run in the browser at **[katnet.musetee.org](https://katnet.musetee.org)** and are also included as single HTML files for offline use.
+Both interactive demos run directly in the browser at **[katnet.musetee.org](https://katnet.musetee.org)** and are bundled as self-contained offline HTML files in `docs/`.
 
-| Demo | What it shows | Open |
-| :--- | :--- | :--- |
-| **3D CT viewer** | A 3D volume of a public clinical helical CT scan with a synchronized axial slice; a slider blends between the fixed Katsevich reconstruction and the learned window. | [Live](https://katnet.musetee.org/3d) · [Offline HTML](docs/katnet_3d_cinema_interactive.html) |
-| **Helical geometry playground** | Helical trajectory, PI-line interval, Tam–Danielsson window and κ-plane filtering curves on a normalized textbook geometry, with a step-by-step `CF1`–`CF6` inspector. | [Live](https://katnet.musetee.org/geometry) · [Offline HTML](docs/katnet_geometry_playground.html) |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧊 3D Clinical CT Equalizer</h3>
+      <p>Orbit a 3D torso rendered from public clinical helical CT data with a synchronized native-resolution axial liver slice. Drag the slider to blend continuously from unwindowed Katsevich to the 32-knot KatNet reconstruction and inspect the residual difference.</p>
+      <p>
+        <a href="https://katnet.musetee.org/3d"><img src="https://img.shields.io/badge/Launch-3D%20CT%20Equalizer-0ea5e9?style=for-the-badge" alt="Launch 3D CT Equalizer"></a>
+        <a href="docs/katnet_3d_cinema_interactive.html"><img src="https://img.shields.io/badge/Offline-HTML-334155?style=for-the-badge" alt="Offline 3D HTML"></a>
+      </p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🌀 Helical Geometry Playground</h3>
+      <p>Explore the exact PI-line interval <code>[s_b(x), s_t(x)]</code>, Tam–Danielsson detector window, and curved vs. flat κ-plane filtering curves on a normalized textbook geometry, with an interactive step-by-step <code>CF1</code>–<code>CF6</code> inspector.</p>
+      <p>
+        <a href="https://katnet.musetee.org/geometry"><img src="https://img.shields.io/badge/Launch-Geometry%20Playground-f59e0b?style=for-the-badge" alt="Launch Geometry Playground"></a>
+        <a href="docs/katnet_geometry_playground.html"><img src="https://img.shields.io/badge/Offline-HTML-334155?style=for-the-badge" alt="Offline Geometry HTML"></a>
+      </p>
+    </td>
+  </tr>
+</table>
+
+---
 
 ## Quick start
 
@@ -73,31 +173,47 @@ pip install -e ./katnet_diffct
 
 ### 2. Get data
 
-The patient study uses the public *Low Dose CT Image and Projection Data* collection (LDCT-and-Projection-data, [doi:10.7937/9NPB-2637](https://doi.org/10.7937/9NPB-2637)) from The Cancer Imaging Archive. Download a case and note the folder with the projection DICOMs and the folder with the vendor image DICOMs.
+The patient study uses the public *Low Dose CT Image and Projection Data* collection (LDCT-and-Projection-data, [doi:10.7937/9NPB-2637](https://doi.org/10.7937/9NPB-2637)) from The Cancer Imaging Archive. Download a case and note the folder containing the projection DICOMs and the folder containing the vendor image DICOMs.
 
-### 3. Reconstruct
+### 3. Reconstruct (analytical & iterative)
 
 ```bash
-# Katsevich reconstruction of one scan
+# Exact Katsevich reconstruction of one scan
 python -m KatNet.baseline.recon_kat \
   --proj-folder path/to/projection_dicoms \
   --img-folder path/to/image_dicoms \
   --output-dir outputs/kat
 
-# Helical FDK on the same scan; see all options with --help
+# Classical helical FDK baseline (see all options with --help)
 python -m KatNet.baseline.recon_fdk --help
 
-# Several cases and methods from one YAML file
+# Iterative SIRT or CGLS via diffct on the exact same geometry
+python -m KatNet.baseline.recon_sirt \
+  --proj-folder path/to/projection_dicoms \
+  --img-folder path/to/image_dicoms \
+  --output-dir outputs/sirt \
+  --iterations 100
+
+# Padded-grid CGLS (single GPU or multi-GPU via torchrun)
+python -m KatNet.baseline.recon_cgls \
+  --proj-folder path/to/projection_dicoms \
+  --img-folder path/to/image_dicoms \
+  --output-dir outputs/cgls \
+  --max-iterations 50
+
+# Batch reconstruction across multiple cases and analytical methods
 python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020.yaml
 ```
 
-Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command; its `methods` entry selects Katsevich, helical FDK and Rebin+FBP.
+Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command; its `methods` entry selects Katsevich, Helical FDK, and Rebin+FBP.
 
 ### 4. Run the tests
 
 ```bash
 pytest tests katnet_diffct/tests
 ```
+
+---
 
 ## Python API
 
@@ -114,19 +230,21 @@ reconstruction = model(
 )
 ```
 
-`KatNet` accepts a `learnable_hilbert_window` module in its constructor, so it can be placed inside a larger trainable network. Without one it is the standard Katsevich reconstruction. Loading scans, the functional API, logging and the command-line tools are described in the [package guide](KatNet/README.md).
+`KatNet` accepts a `learnable_hilbert_window` module in its constructor, so it can be placed inside a larger trainable network. Without one, it executes the exact standard Katsevich reconstruction. Loading scans, the functional API, logging, and command-line utilities are documented in the [package guide](KatNet/README.md).
 
-Training and evaluation of the learnable window share one entry point. The two configurations below are those of the patient study in the paper (10 training, 4 validation and 10 test patients of the LDCT2020 Liver subset); a CUDA GPU is required:
+Training and evaluation of the 32-knot learnable window share a single entry point. The two configurations below reproduce the patient study in the paper (10 training, 4 validation, and 10 test patients from the LDCT2020 Liver subset; CUDA GPU required):
 
 ```bash
-# Train the 32-knot window
+# Train the 32-knot Hilbert window
 python -m KatNet.train.train --config configs/cfg_train_infer/01_train_liver.yaml
 
-# Evaluate the trained window on the test patients
+# Evaluate the trained window on the hold-out test patients
 python -m KatNet.train.train --config configs/cfg_train_infer/02_infer_liver.yaml
 ```
 
 See the [training guide](KatNet/train/README.md) for the modules behind it.
+
+---
 
 ## Repository map
 
@@ -134,16 +252,16 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 | :--- | :--- |
 | [`KatNet/layers/`](KatNet/layers) | Differentiable `CF1`–`CF6` filtering and chunked PI-line backprojection |
 | [`KatNet/train/`](KatNet/train) | Training and inference for the learnable Hilbert window ([guide](KatNet/train/README.md)) |
-| [`KatNet/dataset/`](KatNet/dataset) | DICOM-CT-PD reader, helical geometry and scanner cards ([guide](KatNet/dataset/scanner_cards/README.md)) |
-| [`KatNet/baseline/`](KatNet/baseline) | Command-line reconstruction: Katsevich, helical FDK, Rebin+FBP, SIRT, CGLS, batch runs and centre calibration |
-| [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation from the projections themselves |
-| [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel that follows the `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
-| [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, writing your own scanner card, multi-GPU CGLS |
+| [`KatNet/dataset/`](KatNet/dataset) | DICOM-CT-PD reader, helical geometry, and scanner cards ([guide](KatNet/dataset/scanner_cards/README.md)) |
+| [`KatNet/baseline/`](KatNet/baseline) | CLI reconstruction: Katsevich, Helical FDK, Rebin+FBP, SIRT, CGLS, batch runs, and centre calibration |
+| [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation directly from measured projections |
+| [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel following `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
+| [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, custom scanner cards, and multi-GPU CGLS |
 | [`docs/ffs_two_helix.md`](docs/ffs_two_helix.md) | Flying focal spot as two interleaved helices (`--ffs two-helix`) |
 
 ## Scope of this release
 
-- **Included:** the reconstruction framework, the learnable-window trainer with the configurations of the patient study, the baselines listed above, and scanner cards for the public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
+- **Included:** the differentiable reconstruction framework, the 32-knot learnable-window trainer with patient-study configs, all analytical and `diffct` iterative baselines listed above, and scanner cards for public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
 - **Not included:** scanner-specific settings and data of the photon-counting CT phantom study.
 
 ## License and attribution
@@ -151,13 +269,22 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 Released under the **Apache License 2.0**; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 - The DICOM-CT-PD projection-reading utilities in `KatNet/dataset/read_proj.py` are adapted from [helix2fan](https://github.com/faebstn96/helix2fan) (Apache-2.0).
+- Iterative SIRT and CGLS baselines use [diffct](https://github.com/sypsyp97/diffct) (Apache-2.0).
 - Algorithm reference: [F. Noo et al., *Phys. Med. Biol.* 48(23), 2003](https://iopscience.iop.org/article/10.1088/0031-9155/48/23/001).
 
 ## Citation
 
 If you use KatNet in your research, please cite the accompanying manuscript (see also [CITATION.cff](CITATION.cff)):
 
-> Z. Yang, H. Liu, Q. Xu, and F. G. Zöllner, "KatNet: A Differentiable Katsevich Reconstruction Framework for Real Helical CT Projection Data," submitted to *Physics in Medicine & Biology* (2026).
+```bibtex
+@article{yang2026katnet,
+  author  = {Yang, Z. and Liu, H. and Xu, Q. and Z{\"o}llner, F. G.},
+  title   = {KatNet: A Differentiable Katsevich Reconstruction Framework for Real Helical CT Projection Data},
+  journal = {Physics in Medicine \& Biology},
+  year    = {2026},
+  note    = {Submitted}
+}
+```
 
 ## Funding
 
