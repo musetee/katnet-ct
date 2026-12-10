@@ -183,6 +183,7 @@ def cf345_filter(
     cf5_col_chunk: int = 128,
     projection_adapter: Callable | None = None,
     hilbert_adapter: Callable | None = None,
+    interp_mode: str = "bilinear",
 ) -> torch.Tensor:
     """Apply CF3 forward rebinning, CF4 Hilbert filtering, CF5 backward rebinning, and CF6 cosine weighting.
 
@@ -191,6 +192,8 @@ def cf345_filter(
     cosine weights across batches. Direct tensor arguments remain supported for
     standalone and legacy callers.
     """
+    if interp_mode not in {"bilinear", "bicubic"}:
+        raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
     if window is not None and hilbert_adapter is not None:
         raise ValueError("Use either window or hilbert_adapter, not both")
     if g_filtered.ndim != 3:
@@ -237,7 +240,7 @@ def cf345_filter(
     g3 = F.grid_sample(
         g_filtered.unsqueeze(1),
         cf3_grid.expand(N, -1, -1, -1),
-        mode="bilinear",
+        mode=interp_mode,
         padding_mode="border",
         align_corners=True,
     )[:, 0]
@@ -261,7 +264,7 @@ def cf345_filter(
         g4 = _call_hilbert_adapter(hilbert_adapter, g3, g4)
 
     # CF5: backward rebin (u, psi) -> (u, w) via precomputed monotonic gather table
-    output = cf5_table.apply(g4, col_chunk=int(cf5_col_chunk))
+    output = cf5_table.apply(g4, col_chunk=int(cf5_col_chunk), interp_mode=interp_mode)
 
     # CF6: cosine weighting for cylindrical detectors
     if cos_col is not None:
