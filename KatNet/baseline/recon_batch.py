@@ -24,12 +24,14 @@ from KatNet.dataset.manifest import ScanManifestDataset
 from KatNet.train.slice_selection import validate_slice_range, slice_bounds
 
 logger = logging.getLogger(__spec__.name if __spec__ is not None else __name__)
-METHODS = {"katsevich", "fdk", "rebin"}
-METHOD_ORDER = ("katsevich", "rebin", "fdk")
+METHODS = {"katsevich", "fdk", "rebin", "wfbp"}
+DEFAULT_METHODS = ("fdk", "katsevich", "rebin")  # used when a config lists no methods
+METHOD_ORDER = ("katsevich", "rebin", "fdk", "wfbp")
 METHOD_FOLDER_PREFIX = {
     "katsevich": "kat",
     "fdk": "fdk",
     "rebin": "rebin",
+    "wfbp": "wfbp",
 }
 STATE_FIELDS = (
     "patient_id",
@@ -71,6 +73,7 @@ RECON_DEFAULTS: dict[str, Any] = {
     "rebin_filter_z_chunk_size": 16, "rebin_z_batch_size": 32,
     "rebin_angle_batch_size": 32, "fdk_filter_view_chunk_size": 64,
     "fdk_backproject_view_chunk_size": 8, "cf5_col_chunk": 128,
+    "wfbp_q": 0.6, "wfbp_z_chunk_size": 16, "wfbp_theta_chunk_size": 64,
     "cf_batch_size": 256, "backproject_lambda_chunk_size": 128, "z_chunk_size": 4, 
     "lambda_range_method": "pi_line", "stream_filtering": False,
     "ffs": "nominal",
@@ -88,7 +91,7 @@ def prepare_case(case: Mapping[str, Any], defaults: Mapping[str, Any]) -> tuple[
     unknown = set(supplied) - ALLOWED_KEYS
     if unknown:
         raise ValueError(f"Unknown reconstruction setting(s): {', '.join(sorted(unknown))}")
-    methods_value = supplied.pop("methods", sorted(METHODS))
+    methods_value = supplied.pop("methods", list(DEFAULT_METHODS))
     if not isinstance(methods_value, Sequence) or isinstance(methods_value, (str, bytes)):
         raise ValueError("methods must be a YAML list containing katsevich, fdk, and/or rebin")
     methods = set(methods_value)
@@ -817,6 +820,12 @@ def run_reconstruction(
 
                 callback = lambda: run_curved_fanbeam_recon(
                     loaded.sinogram, loaded.geometry, args
+                )
+            elif method == "wfbp":
+                from .recon_wfbp import run_wfbp
+
+                callback = lambda: run_wfbp(
+                    loaded.sinogram, loaded.volume_shape, loaded.geometry, args
                 )
             else:
                 from .recon_fdk import run_custom_fdk
