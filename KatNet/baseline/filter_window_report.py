@@ -20,6 +20,11 @@ def window_samples(method, filter_name, geometry, args):
         # Keep DC through the highest positive bin; include even-length Nyquist.
         count = length // 2 + 1
         return np.abs(frequencies[:count]) * 2, values[:count], length
+    if method == "wfbp":
+        from .recon_wfbp import wfbp_window_gain
+        length = 1 << max(int(2 * int(geometry.detector_cols) - 1).bit_length(), 4)
+        frequencies = np.fft.rfftfreq(length)
+        return frequencies * 2, wfbp_window_gain(filter_name, frequencies * 2), length
     from KatNet.layers.fdk_filter_windows import build_frequency_window
     cols = int(geometry.detector_cols)
     if method == "rebin" and getattr(args, "rebinned_sinogram", None):
