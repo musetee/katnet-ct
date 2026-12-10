@@ -248,6 +248,8 @@ class CF5GatherTable:
     n_psi: int
     n_cols: int
     n_rows: int
+    branch_lo: Optional[torch.Tensor] = None
+    branch_hi: Optional[torch.Tensor] = None
 
     def to(self, *, device: torch.device | None = None, dtype: torch.dtype | None = None) -> "CF5GatherTable":
         return CF5GatherTable(
@@ -258,10 +260,20 @@ class CF5GatherTable:
             n_psi=self.n_psi,
             n_cols=self.n_cols,
             n_rows=self.n_rows,
+            branch_lo=None if self.branch_lo is None else self.branch_lo.to(device=device),
+            branch_hi=None if self.branch_hi is None else self.branch_hi.to(device=device),
         )
 
-    def apply(self, g4: torch.Tensor, *, col_chunk: int = 128) -> torch.Tensor:
+    def apply(
+        self,
+        g4: torch.Tensor,
+        *,
+        col_chunk: int = 128,
+        interp_mode: str = "bilinear",
+    ) -> torch.Tensor:
         """Backward-rebin ``g4`` from ``(N, n_psi, n_cols)`` to ``(N, n_rows, n_cols)``."""
+        if interp_mode not in {"bilinear", "bicubic"}:
+            raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
         n_proj, n_psi, n_cols = g4.shape
         if n_psi != self.n_psi or n_cols != self.n_cols:
             raise ValueError(
@@ -273,6 +285,9 @@ class CF5GatherTable:
         idx_upper_all = self.idx_upper.to(device=device)
         weight_all = self.weight.to(device=device, dtype=dtype)
         valid_all = self.valid_mask.to(device=device, dtype=dtype)
+        use_cubic = interp_mode == "bicubic"
+        lo_all = None if self.branch_lo is None else self.branch_lo.to(device=device)
+        hi_all = None if self.branch_hi is None else self.branch_hi.to(device=device)
 
         input_col_major = g4.permute(0, 2, 1).contiguous()  # (N, n_cols, n_psi)
         chunk = max(1, int(col_chunk))
@@ -280,13 +295,36 @@ class CF5GatherTable:
         for col_start in range(0, n_cols, chunk):
             col_end = min(col_start + chunk, n_cols)
             inp = input_col_major[:, col_start:col_end, :]
-            il = idx_lower_all[col_start:col_end].unsqueeze(0).expand(n_proj, -1, -1)
-            iu = idx_upper_all[col_start:col_end].unsqueeze(0).expand(n_proj, -1, -1)
+            il_2d = idx_lower_all[col_start:col_end]
+            iu_2d = idx_upper_all[col_start:col_end]
+            il = il_2d.unsqueeze(0).expand(n_proj, -1, -1)
+            iu = iu_2d.unsqueeze(0).expand(n_proj, -1, -1)
             w = weight_all[col_start:col_end].unsqueeze(0)
             v = valid_all[col_start:col_end].unsqueeze(0)
             f0 = torch.gather(inp, 2, il)
             f1 = torch.gather(inp, 2, iu)
-            pieces.append(((1.0 - w) * f0 + w * f1) * v)
+            if use_cubic:
+                if lo_all is not None and hi_all is not None:
+                    lo_c = lo_all[col_start:col_end, None]
+                    hi_c = hi_all[col_start:col_end, None]
+                    im1_2d = torch.maximum(il_2d - 1, lo_c)
+                    ip2_2d = torch.minimum(iu_2d + 1, hi_c)
+                else:
+                    im1_2d = torch.clamp(il_2d - 1, min=0, max=n_psi - 1)
+                    ip2_2d = torch.clamp(iu_2d + 1, min=0, max=n_psi - 1)
+                fm1 = torch.gather(inp, 2, im1_2d.unsqueeze(0).expand(n_proj, -1, -1))
+                fp2 = torch.gather(inp, 2, ip2_2d.unsqueeze(0).expand(n_proj, -1, -1))
+                w2 = w * w
+                w3 = w2 * w
+                interp = 0.5 * (
+                    (2.0 * f0)
+                    + (-fm1 + f1) * w
+                    + (2.0 * fm1 - 5.0 * f0 + 4.0 * f1 - fp2) * w2
+                    + (-fm1 + 3.0 * f0 - 3.0 * f1 + fp2) * w3
+                )
+                pieces.append(interp * v)
+            else:
+                pieces.append(((1.0 - w) * f0 + w * f1) * v)
         out_col_major = pieces[0] if len(pieces) == 1 else torch.cat(pieces, dim=1)
         return out_col_major.permute(0, 2, 1).contiguous()
 
@@ -368,6 +406,8 @@ def build_cf5_gather_table(
         n_psi=n_psi,
         n_cols=n_cols,
         n_rows=n_rows,
+        branch_lo=lo_idx.contiguous(),
+        branch_hi=hi_idx.contiguous(),
     )
 
 

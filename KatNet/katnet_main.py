@@ -69,6 +69,7 @@ def katsevich_reconstruct_pipeline(
     cf5_col_chunk=128,
     backproject_lambda_chunk_size=4,
     lambda_range_method="pi_line",
+    interp_mode="bilinear",
 ) -> torch.Tensor:
     """Reconstruct a ``(z, y, x)`` volume with optional caller-supplied PyTorch layers."""
     if not isinstance(stream_filtering, bool):
@@ -99,11 +100,13 @@ def katsevich_reconstruct_pipeline(
             filter_name=str(filter_name),
             cf5_col_chunk=int(cf5_col_chunk),
             dtype=out_dtype,
+            interp_mode=str(interp_mode),
         ).to(dev)
     if backprojection_module is None:
         backprojection_module = KatsevichBackprojectionGPU(
             backproject_lambda_chunk_size=int(backproject_lambda_chunk_size),
             lambda_range_method=str(lambda_range_method),
+            interp_mode=str(interp_mode),
         ).to(dev)
 
     _sync_if_cuda(dev)

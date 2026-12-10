@@ -26,6 +26,7 @@ class CF345MergedModule(nn.Module):
         hilbert_adapter: nn.Module | None = None,
         learnable_hilbert_window: nn.Module | None = None,
         projection_adapter: nn.Module | None = None,
+        interp_mode: str = "bilinear",
     ):
         super().__init__()
         self.filter_name = str(filter_name).lower()
@@ -34,6 +35,9 @@ class CF345MergedModule(nn.Module):
         self.hilbert_adapter = hilbert_adapter
         self.learnable_hilbert_window = learnable_hilbert_window
         self.projection_adapter = projection_adapter
+        if interp_mode not in {"bilinear", "bicubic"}:
+            raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
+        self.interp_mode = str(interp_mode)
         if hilbert_adapter is not None and learnable_hilbert_window is not None:
             raise ValueError(
                 "Use either hilbert_adapter or learnable_hilbert_window, not both"
@@ -71,6 +75,7 @@ class CF345MergedModule(nn.Module):
             cf5_col_chunk=self.cf5_col_chunk,
             projection_adapter=self.projection_adapter,
             hilbert_adapter=self.hilbert_adapter,
+            interp_mode=self.interp_mode,
         )
 
 
