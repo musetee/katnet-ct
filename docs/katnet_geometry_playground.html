@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="swiss-lab">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,223 +8,340 @@
 <title>KatNet — Exact Helical Cone-Beam CT Geometry Playground (PI-line &amp; κ-plane)</title>
 <style>
   :root {
-    --bg: #070b14;
-    --panel: #0f1629;
-    --panel-2: #151f38;
-    --border: #243252;
-    --text: #e6edf7;
-    --muted: #8ea1c2;
-    --helix: #38bdf8;
-    --pi: #34d399;
-    --kappa: #f59e0b;
-    --td: #a78bfa;
-    --danger: #f43f5e;
-    --shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    color-scheme: light;
+    --bg: #FFFFFF;
+    --surface: #F8FAFC;
+    --ink: #0F172A;
+    --muted: #475569;
+    --border: #E2E8F0;
+    --border-strong: #CBD5E1;
+    --accent: #1D4ED8;
+    --accent-2: #0F766E;
+    --warn: #D97706;
+    --warn-bg: #FFFBEB;
+    --alert: #DC2626;
+    --alert-bg: #FEF2F2;
+    --ok-bg: #F0FDF4;
+    --ok-border: #86EFAC;
   }
+  :root[data-theme="obsidian-cinema"] {
+    color-scheme: dark;
+    --bg: #0B0F17;
+    --surface: #131A26;
+    --ink: #F1F5F9;
+    --muted: #94A3B8;
+    --border: #243044;
+    --border-strong: #334155;
+    --accent: #38BDF8;
+    --accent-2: #5EAAA8;
+    --warn: #E59A3C;
+    --warn-bg: #1F1810;
+    --alert: #F87171;
+    --alert-bg: #261418;
+    --ok-bg: #0F1E1A;
+    --ok-border: #2A5B4E;
+  }
+
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    line-height: 1.5;
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5; -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 1440px; margin: 0 auto; padding: 16px 24px 48px; }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 18px 24px 48px; }
 
-  /* Unified Top Navigation */
+  /* Swiss Hairline Top Navigation */
   .topnav {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    margin-bottom: 14px; padding: 8px 14px; border-radius: 12px;
-    background: rgba(15, 22, 41, 0.88); border: 1px solid var(--border);
+    padding-bottom: 12px; margin-bottom: 18px; border-bottom: 1px solid var(--border);
   }
-  .nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .nav-link {
-    color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 600;
-    padding: 5px 11px; border-radius: 8px; border: 1px solid transparent; transition: all 0.14s ease;
+  .nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .nav-link, .theme-btn {
+    color: var(--muted); text-decoration: none; font-size: 12px; font-weight: 600;
+    padding: 5px 10px; border-radius: 2px; border: 1px solid transparent;
+    background: transparent; cursor: pointer; font-family: inherit;
+    transition: border-color 0.12s ease, color 0.12s ease;
   }
-  .nav-link:hover { color: #fff; background: var(--panel-2); border-color: var(--border); }
-  .nav-link.current { color: #38bdf8; background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.35); }
+  .nav-link:hover, .theme-btn:hover { color: var(--ink); border-color: var(--border-strong); }
+  .nav-link.current { color: var(--accent); border-color: var(--accent); background: var(--surface); }
+  .theme-btn { border-color: var(--border); color: var(--ink); }
 
+  /* Editorial Swiss Header */
   .hero {
-    background: radial-gradient(1100px 320px at 14% -20%, rgba(56,189,248,0.16), transparent 60%),
-                radial-gradient(900px 280px at 86% -10%, rgba(245,158,11,0.15), transparent 55%),
-                var(--panel);
-    border: 1px solid var(--border); border-radius: 18px; padding: 20px 24px;
-    box-shadow: var(--shadow); margin-bottom: 16px;
+    padding: 4px 0 18px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
   }
-  .hero-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
-  h1 { margin: 0 0 6px; font-size: 23px; }
-  .subtitle { margin: 0; color: var(--muted); font-size: 13.6px; max-width: 860px; }
+  .hero-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; }
+  .eyebrow {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 6px;
+  }
+  h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+  .subtitle { margin: 0; color: var(--muted); font-size: 13.4px; max-width: 840px; }
+  .subtitle strong { color: var(--ink); font-weight: 600; }
+  .meta-right {
+    text-align: right; font-size: 11.5px; color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .meta-right code { color: var(--ink); }
 
-  .icards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  /* 4-Column Hairline Intuition Strip */
+  .icards {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-left: 1px solid var(--border); border-top: 1px solid var(--border);
+    margin-top: 16px;
+  }
   @media (max-width: 1080px) { .icards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 620px) { .icards { grid-template-columns: 1fr; } }
   .ic {
-    background: rgba(15, 22, 41, 0.9); border: 1px solid #24355a; border-radius: 12px;
-    padding: 10px 12px; font-size: 12.2px;
+    background: var(--bg);
+    border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    padding: 11px 13px; font-size: 12px;
   }
-  .ic-t { font-weight: 700; margin-bottom: 4px; font-size: 12.6px; }
-  .ic p { margin: 0; color: #cbd5e1; }
-  .ic strong { color: #fff; }
+  .ic-t {
+    font-weight: 700; margin-bottom: 4px; font-size: 12px; color: var(--ink);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .ic-num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--accent); font-size: 11px; font-variant-numeric: tabular-nums;
+  }
+  .ic p { margin: 0; color: var(--muted); line-height: 1.48; }
+  .ic strong { color: var(--ink); font-weight: 600; }
+  .ic code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.2px; color: var(--ink);
+  }
 
-  .card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 16px;
-  }
-  .card-title {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-    margin: 0 0 11px; font-size: 15px; font-weight: 700;
-  }
-  .card-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
-
+  /* Flat Swiss Control Bar */
   .bar {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
-    padding: 11px 15px; margin-bottom: 16px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 2px;
+    padding: 10px 14px; margin-bottom: 16px;
   }
-  .btn-group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .bar-lbl {
+    font-size: 11.5px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px;
+  }
   .pbtn {
-    background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
-    padding: 7px 13px; border-radius: 9px; font-size: 12.5px; font-weight: 700; cursor: pointer;
-    transition: all 0.14s ease;
+    background: var(--bg); color: var(--ink); border: 1px solid var(--border-strong);
+    padding: 6px 12px; border-radius: 2px; font-size: 12px; font-weight: 600; cursor: pointer;
+    font-family: inherit; transition: border-color 0.12s ease, background-color 0.12s ease;
   }
-  .pbtn:hover { color: #fff; border-color: #3f588a; }
-  .pbtn.active {
-    color: #06101d; background: linear-gradient(135deg, #38bdf8, #34d399); border-color: transparent;
-  }
-  .pbtn.active-amber {
-    color: #07101d; background: linear-gradient(135deg, #f59e0b, #fcd34d); border-color: transparent;
-  }
-  .mute-btn {
-    padding: 7px 13px; border-radius: 999px; font-size: 12.3px; font-weight: 700; cursor: pointer;
-    border: 1.5px solid;
-  }
-  .mute-btn.exact { background: rgba(52,211,153,0.13); color: #6ee7b7; border-color: rgba(52,211,153,0.55); }
-  .mute-btn.fdk { background: rgba(244,63,94,0.14); color: #fda4af; border-color: rgba(244,63,94,0.55); }
+  .pbtn:hover { border-color: var(--ink); }
+  .pbtn.active { color: #FFFFFF; background: var(--accent); border-color: var(--accent); }
+  :root[data-theme="obsidian-cinema"] .pbtn.active { color: #0B0F17; }
+  .pbtn.active-amber { color: var(--warn); background: var(--warn-bg); border-color: var(--warn); }
 
+  .mute-btn {
+    padding: 6px 12px; border-radius: 2px; font-size: 12px; font-weight: 600; cursor: pointer;
+    border: 1px solid; font-family: inherit; background: var(--bg);
+  }
+  .mute-btn.exact { color: var(--accent-2); border-color: var(--accent-2); background: var(--ok-bg); }
+  .mute-btn.fdk { color: var(--alert); border-color: var(--alert); background: var(--alert-bg); }
+
+  /* Dual Main Stage */
   .stage-grid {
-    display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    display: grid; grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
     gap: 16px; margin-bottom: 16px; align-items: start;
   }
   @media (max-width: 1080px) { .stage-grid { grid-template-columns: 1fr; } }
 
+  .card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 2px;
+    padding: 14px 16px; margin-bottom: 16px;
+  }
+  .card-title {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding-bottom: 10px; margin: 0 0 12px; border-bottom: 1px solid var(--border);
+    font-size: 13.8px; font-weight: 700; color: var(--ink);
+  }
+  .card-sub {
+    font-size: 11.5px; color: var(--muted); font-weight: 400;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
   canvas#cv3d {
-    width: 100%; height: 430px; border-radius: 13px; border: 1.5px solid #24365b;
-    background: radial-gradient(circle at 50% 48%, #0e1730 0%, #050914 78%);
-    display: block; cursor: grab;
+    width: 100%; height: 420px; border-radius: 2px; border: 1px solid var(--border-strong);
+    background: var(--surface); display: block; cursor: grab;
   }
   canvas#cv3d:active { cursor: grabbing; }
   canvas#cvDet {
-    width: 100%; height: 300px; border-radius: 13px; border: 1.5px solid #24365b;
-    background: #050914; display: block;
+    width: 100%; height: 300px; border-radius: 2px; border: 1px solid var(--border-strong);
+    background: var(--surface); display: block;
   }
 
-  .ctrl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 11px; }
+  .ctrl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
   @media (max-width: 640px) { .ctrl-grid { grid-template-columns: 1fr; } }
   .sbox {
-    background: #0a1020; border: 1px solid #1e2d4d; border-radius: 10px; padding: 8px 11px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 2px; padding: 8px 10px;
   }
-  .shead { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
-  .sval { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: #7dd3fc; }
-  .sbox input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
+  .shead { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: var(--muted); }
+  .shead strong { color: var(--ink); }
+  .sval {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums;
+  }
+  .sbox input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
 
   .readout-strip {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-left: 1px solid var(--border); border-top: 1px solid var(--border);
+    margin-top: 10px;
   }
   .rbox {
-    background: #0a1020; border: 1px solid #1f2e4f; border-radius: 10px; padding: 7px 10px; text-align: center;
+    background: var(--bg);
+    border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    padding: 8px 10px; text-align: left;
   }
-  .rval { font-family: ui-monospace, Consolas, monospace; font-size: 14.5px; font-weight: 800; }
-  .rlbl { font-size: 11px; color: var(--muted); }
+  .rval {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums;
+  }
+  .rval-accent { color: var(--accent); }
+  .rval-pi { color: var(--accent-2); }
+  .rlbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
   .diag {
-    margin-top: 10px; padding: 10px 12px; border-radius: 11px; font-size: 12.5px;
-    border: 1px solid transparent;
+    margin-top: 10px; padding: 10px 12px; border-radius: 2px; font-size: 12.2px;
+    border: 1px solid var(--border); border-left-width: 3px; background: var(--surface); color: var(--ink);
   }
-  .diag-ok { background: rgba(52,211,153,0.11); border-color: rgba(52,211,153,0.45); color: #d1fae5; }
-  .diag-warn { background: rgba(244,63,94,0.12); border-color: rgba(244,63,94,0.48); color: #ffe4e6; }
+  .diag code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.4px;
+  }
+  .diag-ok { border-left-color: var(--accent-2); background: var(--ok-bg); border-color: var(--ok-border); border-left-color: var(--accent-2); }
+  .diag-warn { border-left-color: var(--alert); background: var(--alert-bg); border-color: var(--alert); }
 
   .eq-line {
-    margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: #080d1a;
-    border: 1px solid #1f2d4d; font-family: ui-monospace, Consolas, monospace;
-    font-size: 11.7px; color: #cbd5e1; overflow-x: auto; white-space: pre-wrap;
+    margin-top: 10px; padding: 9px 11px; border-radius: 2px; background: var(--surface);
+    border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.4px; color: var(--ink); overflow-x: auto; white-space: pre-wrap;
+    font-variant-numeric: tabular-nums;
   }
 
+  /* Bottom Swiss Clickable Pipeline */
   .pipe-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.95fr); gap: 16px; align-items: start; }
   @media (max-width: 1020px) { .pipe-grid { grid-template-columns: 1fr; } }
   svg#svgPipe { width: 100%; min-width: 660px; height: auto; display: block; }
+  .flow { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  .flow.active { stroke: var(--accent); stroke-width: 1.7; stroke-dasharray: 5 5; animation: dash 1.5s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -20; } }
   .pnode { cursor: pointer; }
-  .pnode:hover rect { filter: brightness(1.18); }
-  .pnode.sel rect { stroke-width: 2.8 !important; filter: drop-shadow(0 0 10px rgba(56,189,248,0.45)); }
-  .insp { background: #0a1020; border: 1px solid #22304f; border-radius: 12px; padding: 13px 15px; }
-  .insp h4 { margin: 0 0 6px; font-size: 15px; }
-  .insp p { margin: 0 0 8px; font-size: 12.7px; color: #cbd5e1; }
-  .insp code { color: #7dd3fc; font-size: 11.7px; }
-  .tag { display: inline-block; font-size: 10.8px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
-  .tag-a { background: rgba(56,189,248,0.14); color: #7dd3fc; }
-  .tag-l { background: rgba(52,211,153,0.14); color: #6ee7b7; }
-  .footer { margin-top: 12px; text-align: center; font-size: 12px; color: var(--muted); }
+  .pnode rect { fill: var(--bg); stroke: var(--border-strong); stroke-width: 1.2; transition: stroke 0.12s ease, fill 0.12s ease; }
+  .pnode.trainable rect { fill: var(--warn-bg); stroke: var(--warn); stroke-width: 1.5; }
+  .pnode:hover rect { stroke: var(--ink); }
+  .pnode.sel rect { stroke: var(--accent); stroke-width: 2.2; fill: var(--surface); }
+  .pnode.trainable.sel rect { stroke: var(--warn); stroke-width: 2.2; fill: var(--warn-bg); }
+  .pt-step { fill: var(--muted); font-size: 10px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .pnode.trainable .pt-step { fill: var(--warn); }
+  .pnode.sel .pt-step { fill: var(--accent); }
+  .pnode.trainable.sel .pt-step { fill: var(--warn); }
+  .pt-name { fill: var(--ink); font-size: 12.2px; font-weight: 700; }
+  .pt-sub { fill: var(--muted); font-size: 10.2px; }
+  .pt-mono { fill: var(--ink); font-size: 9.8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  .pipe-legend {
+    display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px;
+    font-size: 11px; color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+  .leg-sw { width: 16px; height: 10px; display: inline-block; border-radius: 1px; }
+  .leg-fixed { border: 1.2px solid var(--border-strong); background: var(--bg); }
+  .leg-train { border: 1.5px solid var(--warn); background: var(--warn-bg); }
+
+  .insp {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 2px; padding: 13px 15px;
+  }
+  .insp h4 { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--ink); }
+  .insp p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); line-height: 1.52; }
+  .insp strong { color: var(--ink); }
+  .insp code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ink); font-size: 11.4px;
+  }
+  .tag {
+    display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em;
+    text-transform: uppercase; padding: 2px 6px; border-radius: 2px; margin-bottom: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    border: 1px solid var(--border-strong); background: var(--bg); color: var(--muted);
+  }
+  .tag-l { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+
+  .footer {
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    font-size: 11.8px; color: var(--muted);
+  }
+  .footer a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--border-strong); }
+  .footer a:hover { color: var(--accent); border-color: var(--accent); }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <!-- UNIFIED NAVIGATION BAR -->
+  <!-- SWISS HAIRLINE NAVIGATION -->
   <nav class="topnav">
     <div class="nav-group">
-      <a class="nav-link" href="./" data-pulse="nav-home">← KatNet Demos</a>
+      <a class="nav-link" href="./" data-pulse="nav-home">KatNet Demos</a>
       <a class="nav-link" href="./3d" data-pulse="nav-3d">3D CT Equalizer</a>
       <a class="nav-link current" href="./geometry">Helical Geometry Playground</a>
     </div>
     <div class="nav-group">
-      <a class="nav-link" href="https://musetee.org" target="_blank" rel="noopener" data-pulse="nav-homepage">musetee.org ↗</a>
-      <a class="nav-link" href="https://github.com/musetee/katnet-ct" target="_blank" rel="noopener" data-pulse="nav-github">GitHub ↗</a>
+      <button class="theme-btn" id="btnTheme" type="button">Theme: Light</button>
+      <a class="nav-link" href="https://musetee.org" target="_blank" rel="noopener" data-pulse="nav-homepage">musetee.org</a>
+      <a class="nav-link" href="https://github.com/musetee/katnet-ct" target="_blank" rel="noopener" data-pulse="nav-github">GitHub</a>
     </div>
   </nav>
 
-  <!-- HERO + 4 INTUITION CARDS -->
+  <!-- HERO + 4 INTUITION CELLS -->
   <div class="hero">
     <div class="hero-top">
       <div>
-        <h1>KatNet · Exact Helical Cone-Beam CT Geometry Playground (PI-line &amp; κ-plane)</h1>
+        <div class="eyebrow">Exact Analytical Helical CT · Normalized Textbook Geometry</div>
+        <h1>KatNet Helical Cone-Beam CT Geometry Playground</h1>
         <p class="subtitle">
-          Interactive 3D sandbox for the two geometric pillars of exact Katsevich helical reconstruction — the <strong>unique PI-line</strong> and the <strong>three-point κ-plane filtering family</strong>. Drag in 3D to see why horizontal FDK filtering breaks down at high helical pitch while KatNet remains mathematically exact.
+          Interactive 3D sandbox for the two geometric pillars of exact Katsevich helical reconstruction — the <strong>unique PI-line</strong> and the <strong>three-point κ-plane filtering family</strong>. Drag in 3D to see why horizontal FDK filtering breaks down at high helical pitch while KatNet remains exact.
         </p>
       </div>
-      <div style="text-align:right; font-size:12px; color:var(--muted);">
-        Formulas verified against <code style="color:#e2e8f0">KatNet &amp; katnet_diffct</code><br>
-        Normalized textbook geometry · Zero private scanner data
+      <div class="meta-right">
+        Verified against <code>KatNet</code> &amp; <code>katnet_diffct</code><br>
+        Zero private scanner data
       </div>
     </div>
 
     <div class="icards">
-      <div class="ic" style="border-color:rgba(52,211,153,0.42);">
-        <div class="ic-t" style="color:var(--pi)">1. Unique PI-line</div>
-        <p>Every voxel <strong>x</strong> inside the FOV cylinder lies on a <strong>unique line segment</strong> connecting two helix points <code>s_b(x)</code> and <code>s_t(x)</code> separated by less than one turn (<code>s_t − s_b &lt; 2π</code>).</p>
+      <div class="ic">
+        <div class="ic-t"><span class="ic-num">01</span> Unique PI-line</div>
+        <p>Every voxel <strong>x</strong> inside the FOV cylinder lies on a <strong>unique chord</strong> connecting two helix points <code>s_b(x)</code> and <code>s_t(x)</code> within one turn (<code>s_t − s_b &lt; 2π</code>).</p>
       </div>
-      <div class="ic" style="border-color:rgba(167,139,250,0.42);">
-        <div class="ic-t" style="color:var(--td)">2. Tam–Danielsson Window</div>
-        <p>Projecting the adjacent upper and lower helix turns onto the detector defines the violet <strong>TD window</strong>: rays inside it give every voxel exact 180° coverage over <code>[s_b, s_t]</code> — no missing or redundant data.</p>
+      <div class="ic">
+        <div class="ic-t"><span class="ic-num">02</span> Tam–Danielsson Window</div>
+        <p>Projecting adjacent upper and lower helix turns onto the detector bounds the <strong>TD window</strong>: rays inside it provide exact 180° coverage over <code>[s_b, s_t]</code> without redundancy.</p>
       </div>
-      <div class="ic" style="border-color:rgba(245,158,11,0.45);">
-        <div class="ic-t" style="color:var(--kappa)">3. κ-plane Filtering Curves</div>
-        <p>Planes through three source points <code>y(λ)</code>, <code>y(λ+ψ)</code>, <code>y(λ+2ψ)</code> intersect the detector along curves <code>w_k(u,ψ)</code>. <strong>1D Hilbert filtering must follow κ-lines</strong> rather than horizontal FDK rows.</p>
+      <div class="ic">
+        <div class="ic-t"><span class="ic-num">03</span> κ-plane Filtering Curves</div>
+        <p>Planes through <code>y(λ)</code>, <code>y(λ+ψ)</code>, <code>y(λ+2ψ)</code> intersect the detector along <code>w_k(u,ψ)</code>. <strong>1D Hilbert filtering follows κ-lines</strong> rather than horizontal FDK rows.</p>
       </div>
-      <div class="ic" style="border-color:rgba(56,189,248,0.42);">
-        <div class="ic-t" style="color:var(--helix)">4. Differentiable KatNet Core</div>
-        <p>KatNet packages <code>CF1 deriv. → CF3 κ-rebin → CF4 Hilbert filter (32 learnable knots) → CF5–6 inverse rebin + TD mask → chunked PI-line BP</code> into an end-to-end differentiable PyTorch solver.</p>
+      <div class="ic">
+        <div class="ic-t"><span class="ic-num">04</span> Differentiable KatNet Core</div>
+        <p>KatNet executes <code>CF1 deriv. → CF3 κ-rebin → CF4 Hilbert (32 knots) → CF5–6 inv. rebin + TD → PI-line BP</code> inside PyTorch autograd.</p>
       </div>
     </div>
   </div>
 
-  <!-- TOP CONTROLS -->
+  <!-- FLAT SWISS CONTROL BAR -->
   <div class="bar">
     <div class="btn-group">
-      <span style="font-size:12px; color:var(--muted);">Detector geometry:</span>
-      <button class="pbtn active" id="btnCurve" data-pulse="geo-curve">Curved Detector (Clinical CT)</button>
-      <button class="pbtn" id="btnFlat" data-pulse="geo-flat">Flat Detector (Linear κ)</button>
-      <button class="pbtn" id="btnPlayPsi" data-pulse="geo-sweep">▶ Sweep All κ-planes</button>
-      <button class="pbtn" id="btnResetView">↺ Reset 3D View</button>
+      <span class="bar-lbl">Detector</span>
+      <button class="pbtn active" id="btnCurve" type="button" data-pulse="geo-curve">Curved (Clinical CT)</button>
+      <button class="pbtn" id="btnFlat" type="button" data-pulse="geo-flat">Flat (Linear κ)</button>
+      <button class="pbtn" id="btnPlayPsi" type="button" data-pulse="geo-sweep">Sweep κ-planes</button>
+      <button class="pbtn" id="btnResetView" type="button">Reset View</button>
     </div>
-    <button class="mute-btn exact" id="btnMuteKappa" data-pulse="geo-toggle-fdk">Exact κ-plane Filtering (Katsevich/KatNet) · Click to Compare Horizontal FDK</button>
+    <button class="mute-btn exact" id="btnMuteKappa" type="button" data-pulse="geo-toggle-fdk">Exact κ-plane Filtering (Katsevich) · Compare Horizontal FDK</button>
   </div>
 
   <!-- DUAL MAIN STAGE -->
@@ -233,10 +350,10 @@
     <!-- LEFT: 3D HELIX -->
     <div class="card" style="margin-bottom:0;">
       <div class="card-title">
-        <span>3D Helical Trajectory, Unique PI-line &amp; Live κ-plane Slice</span>
-        <span class="card-sub">Drag on canvas to orbit 360°</span>
+        <span>3D Helical Trajectory, Unique PI-line &amp; Active κ-plane</span>
+        <span class="card-sub">Drag canvas to orbit 360°</span>
       </div>
-      <canvas id="cv3d" width="760" height="430"></canvas>
+      <canvas id="cv3d" width="760" height="420"></canvas>
 
       <div class="ctrl-grid">
         <div class="sbox">
@@ -244,30 +361,30 @@
           <input type="range" id="slX" min="-38" max="38" value="20">
         </div>
         <div class="sbox">
-          <div class="shead"><span>Voxel <strong>y</strong> (anterior–posterior)</span><span class="sval" id="vY">-0.15</span></div>
+          <div class="shead"><span>Voxel <strong>y</strong> (AP)</span><span class="sval" id="vY">-0.15</span></div>
           <input type="range" id="slY" min="-38" max="38" value="-15">
         </div>
         <div class="sbox">
-          <div class="shead"><span>Voxel <strong>z</strong> (axial height)</span><span class="sval" id="vZ">0.10</span></div>
+          <div class="shead"><span>Voxel <strong>z</strong> (axial)</span><span class="sval" id="vZ">0.10</span></div>
           <input type="range" id="slZ" min="-55" max="55" value="10">
         </div>
         <div class="sbox">
-          <div class="shead"><span>Helical <strong>Pitch h</strong> (steeper cone)</span><span class="sval" id="vP">0.85</span></div>
+          <div class="shead"><span>Helical <strong>Pitch h</strong></span><span class="sval" id="vP">0.85</span></div>
           <input type="range" id="slP" min="35" max="135" value="85">
         </div>
       </div>
 
       <div class="readout-strip">
         <div class="rbox">
-          <div class="rval" id="outSb" style="color:#34d399">-2.08 rad</div>
+          <div class="rval rval-pi" id="outSb">-2.08 rad</div>
           <div class="rlbl">PI-line start s_b(x)</div>
         </div>
         <div class="rbox">
-          <div class="rval" id="outSt" style="color:#34d399">+1.42 rad</div>
+          <div class="rval rval-pi" id="outSt">+1.42 rad</div>
           <div class="rlbl">PI-line end s_t(x)</div>
         </div>
         <div class="rbox">
-          <div class="rval" id="outSpan" style="color:#7dd3fc">200.5° &lt; 360°</div>
+          <div class="rval rval-accent" id="outSpan">200.5° &lt; 360°</div>
           <div class="rlbl">Exact BP arc Δs</div>
         </div>
       </div>
@@ -277,17 +394,17 @@
     <div class="card" style="margin-bottom:0;">
       <div class="card-title">
         <span>2D Detector Tam–Danielsson Window &amp; κ-line Family</span>
-        <span class="card-sub" id="detModeLbl">Curved detector: sinusoidal κ-filtering curves</span>
+        <span class="card-sub" id="detModeLbl">Curved detector: sinusoidal κ-curves</span>
       </div>
       <canvas id="cvDet" width="600" height="300"></canvas>
 
       <div class="ctrl-grid" style="margin-top:10px;">
         <div class="sbox">
-          <div class="shead"><span>Source angle <strong>λ</strong> (blue dot)</span><span class="sval" id="vLam">0.0°</span></div>
-          <input type="range" id="slLam" min="-180" max="180" value="0">
+          <div class="shead"><span>Source angle <strong>λ</strong></span><span class="sval" id="vLam">28°</span></div>
+          <input type="range" id="slLam" min="-180" max="180" value="28">
         </div>
         <div class="sbox">
-          <div class="shead"><span>κ-plane angle <strong>ψ</strong> (amber slice)</span><span class="sval" id="vPsi">+38°</span></div>
+          <div class="shead"><span>κ-plane angle <strong>ψ</strong></span><span class="sval" id="vPsi">+38°</span></div>
           <input type="range" id="slPsi" min="-105" max="105" value="38">
         </div>
       </div>
@@ -298,73 +415,80 @@
 
   </div>
 
-  <!-- BOTTOM: CLICKABLE KATNET PIPELINE -->
+  <!-- BOTTOM: SWISS CLICKABLE PIPELINE -->
   <div class="card" style="margin-bottom:0;">
     <div class="card-title">
-      <span>KatNet End-to-End Differentiable Pipeline (Click Any Operator to Inspect Source &amp; Role)</span>
-      <span class="card-sub">Matched to <code>KatNet/model.py</code> and <code>katnet_diffct/src/katnet_diffct/</code></span>
+      <span>KatNet Differentiable Pipeline (Click Any Operator to Inspect)</span>
+      <span class="card-sub">KatNet/model.py · katnet_diffct/src/katnet_diffct/</span>
     </div>
     <div class="pipe-grid">
       <div style="overflow-x:auto;">
-        <svg id="svgPipe" viewBox="0 0 820 170">
+        <svg id="svgPipe" viewBox="0 0 820 144">
           <defs>
-            <marker id="arB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#38bdf8"/></marker>
-            <marker id="arG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#34d399"/></marker>
+            <marker id="arMain" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0,1 L9,5 L0,9 z" fill="var(--accent)"/>
+            </marker>
           </defs>
-          <path d="M 140 85 L 172 85" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arB)"/>
-          <path d="M 304 85 L 336 85" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arB)"/>
-          <path d="M 476 85 L 508 85" stroke="#34d399" stroke-width="2.2" marker-end="url(#arG)"/>
-          <path d="M 642 85 L 672 85" stroke="#34d399" stroke-width="2.2" marker-end="url(#arG)"/>
+          <path class="flow active" d="M 140 72 L 170 72" marker-end="url(#arMain)"/>
+          <path class="flow active" d="M 304 72 L 334 72" marker-end="url(#arMain)"/>
+          <path class="flow active" d="M 476 72 L 506 72" marker-end="url(#arMain)"/>
+          <path class="flow active" d="M 642 72 L 670 72" marker-end="url(#arMain)"/>
 
-          <g class="pnode sel" data-pid="cf1" transform="translate(10,38)">
-            <rect width="130" height="94" rx="11" fill="#0d2238" stroke="#38bdf8" stroke-width="1.9"/>
-            <text x="10" y="23" fill="#38bdf8" font-size="10.5" font-weight="700">Step 1 · CF1</text>
-            <text x="10" y="45" fill="#f8fafc" font-size="12.5" font-weight="700">Chain Deriv.</text>
-            <text x="10" y="64" fill="#94a3b8" font-size="10.2">conv3d(∂/∂λ + ∂/∂α)</text>
-            <text x="10" y="80" fill="#7dd3fc" font-size="10">× sdd/√(sdd²+w²)</text>
+          <g class="pnode sel" data-pid="cf1" transform="translate(10,24)">
+            <rect width="130" height="96" rx="2"/>
+            <text class="pt-step" x="10" y="22">01 · CF1</text>
+            <text class="pt-name" x="10" y="44">Chain Deriv.</text>
+            <text class="pt-sub" x="10" y="63">conv3d(∂/∂λ + ∂/∂α)</text>
+            <text class="pt-mono" x="10" y="81">× sdd/√(sdd²+w²)</text>
           </g>
 
-          <g class="pnode" data-pid="cf3" transform="translate(174,38)">
-            <rect width="130" height="94" rx="11" fill="#24190c" stroke="#f59e0b" stroke-width="1.9"/>
-            <text x="10" y="23" fill="#f59e0b" font-size="10.5" font-weight="700">Step 2 · CF3</text>
-            <text x="10" y="45" fill="#fef3c7" font-size="12.5" font-weight="700">κ-Line Rebin</text>
-            <text x="10" y="64" fill="#cbd5e1" font-size="10.2">w_k(u, ψ) lookup</text>
-            <text x="10" y="80" fill="#fcd34d" font-size="10">Bilinear autograd</text>
+          <g class="pnode" data-pid="cf3" transform="translate(174,24)">
+            <rect width="130" height="96" rx="2"/>
+            <text class="pt-step" x="10" y="22">02 · CF3</text>
+            <text class="pt-name" x="10" y="44">κ-Line Rebin</text>
+            <text class="pt-sub" x="10" y="63">w_k(u, ψ) lookup</text>
+            <text class="pt-mono" x="10" y="81">Bilinear autograd</text>
           </g>
 
-          <g class="pnode" data-pid="cf4" transform="translate(338,38)">
-            <rect width="138" height="94" rx="11" fill="#0d2922" stroke="#34d399" stroke-width="2.1"/>
-            <text x="10" y="23" fill="#34d399" font-size="10.5" font-weight="700">Step 3 · CF4 (32 Knots)</text>
-            <text x="10" y="45" fill="#ecfdf5" font-size="12.5" font-weight="700">1D Hilbert Filter</text>
-            <text x="10" y="64" fill="#a7f3d0" font-size="10.2">FFT along κ-lines</text>
-            <text x="10" y="80" fill="#6ee7b7" font-size="10">+ learnable window</text>
+          <g class="pnode trainable" data-pid="cf4" transform="translate(338,24)">
+            <rect width="138" height="96" rx="2"/>
+            <text class="pt-step" x="10" y="22">03 · CF4 (32 KNOTS)</text>
+            <text class="pt-name" x="10" y="44">1D Hilbert Filter</text>
+            <text class="pt-sub" x="10" y="63">FFT along κ-lines</text>
+            <text class="pt-mono" x="10" y="81">+ learnable window</text>
           </g>
 
-          <g class="pnode" data-pid="cf5" transform="translate(510,38)">
-            <rect width="132" height="94" rx="11" fill="#1d1538" stroke="#a78bfa" stroke-width="1.9"/>
-            <text x="10" y="23" fill="#c4b5fd" font-size="10.5" font-weight="700">Step 4 · CF5–6</text>
-            <text x="10" y="45" fill="#f5f3ff" font-size="12.5" font-weight="700">Inv. Rebin + TD</text>
-            <text x="10" y="64" fill="#cbd5e1" font-size="10.2">Back to (row, col)</text>
-            <text x="10" y="80" fill="#ddd6fe" font-size="10">× Smooth TD mask</text>
+          <g class="pnode" data-pid="cf5" transform="translate(510,24)">
+            <rect width="132" height="96" rx="2"/>
+            <text class="pt-step" x="10" y="22">04 · CF5–6</text>
+            <text class="pt-name" x="10" y="44">Inv. Rebin + TD</text>
+            <text class="pt-sub" x="10" y="63">Back to (row, col)</text>
+            <text class="pt-mono" x="10" y="81">× Smooth TD mask</text>
           </g>
 
-          <g class="pnode" data-pid="bp" transform="translate(674,38)">
-            <rect width="136" height="94" rx="11" fill="#0d2922" stroke="#34d399" stroke-width="2.1"/>
-            <text x="10" y="23" fill="#34d399" font-size="10.5" font-weight="700">Step 5 · Backproj</text>
-            <text x="10" y="45" fill="#ecfdf5" font-size="12.5" font-weight="700">PI-Line 3D BP</text>
-            <text x="10" y="64" fill="#a7f3d0" font-size="10.2">Exact [s_b(x), s_t(x)]</text>
-            <text x="10" y="80" fill="#6ee7b7" font-size="10">Chunked GPU gather</text>
+          <g class="pnode" data-pid="bp" transform="translate(674,24)">
+            <rect width="136" height="96" rx="2"/>
+            <text class="pt-step" x="10" y="22">05 · BACKPROJ</text>
+            <text class="pt-name" x="10" y="44">PI-Line 3D BP</text>
+            <text class="pt-sub" x="10" y="63">Exact [s_b(x), s_t(x)]</text>
+            <text class="pt-mono" x="10" y="81">Chunked GPU gather</text>
           </g>
         </svg>
+        <div class="pipe-legend">
+          <span class="leg-item"><span class="leg-sw leg-fixed"></span>Frozen analytical PyTorch operator</span>
+          <span class="leg-item"><span class="leg-sw leg-train"></span>Trainable 32-knot Hilbert window (frozen at inference)</span>
+        </div>
       </div>
       <div class="insp" id="pipeInsp"></div>
     </div>
   </div>
 
   <div class="footer">
-    KatNet Interactive Geometry Playground · Normalized textbook helical geometry (zero proprietary scanner parameters or patient data) ·
-    <a href="https://musetee.org" style="color:#7dd3fc;text-decoration:none;">musetee.org</a> ·
-    <a href="https://github.com/musetee/katnet-ct" style="color:#7dd3fc;text-decoration:none;">github.com/musetee/katnet-ct</a>
+    <span>KatNet Interactive Geometry Playground · Normalized textbook helical geometry (zero private scanner parameters or patient data)</span>
+    <span>
+      <a href="https://musetee.org" target="_blank" rel="noopener">musetee.org</a> ·
+      <a href="https://github.com/musetee/katnet-ct" target="_blank" rel="noopener">github.com/musetee/katnet-ct</a>
+    </span>
   </div>
 </div>
 
@@ -377,11 +501,62 @@ let detMode = 'curve';
 let exactKappa = true;
 
 let vx = 0.20, vy = -0.15, vz = 0.10;
-let lamDeg = 0;
+let lamDeg = 28;
 let psiDeg = 38;
 
 let camYaw = 0.62, camPitch = 0.36;
 let dragging = false, lastMX = 0, lastMY = 0;
+
+function isDark() {
+  return document.documentElement.getAttribute('data-theme') === 'obsidian-cinema';
+}
+
+function palette() {
+  if (isDark()) {
+    return {
+      canvasBg: '#0B0F17',
+      gridRing: 'rgba(148,163,184,0.22)',
+      gridSoft: 'rgba(148,163,184,0.12)',
+      axis: '#243044',
+      helix: 'rgba(56,189,248,0.45)',
+      source: '#38BDF8',
+      pi: '#5EAAA8',
+      kappaFill: 'rgba(229,154,60,0.16)',
+      kappaStroke: '#E59A3C',
+      kappaSoft: 'rgba(229,154,60,0.34)',
+      fdkFill: 'rgba(248,113,113,0.16)',
+      fdkStroke: '#F87171',
+      fdkSoft: 'rgba(248,113,113,0.34)',
+      tdFill: 'rgba(203,213,225,0.10)',
+      tdStroke: '#CBD5E1',
+      voxel: '#F87171',
+      dotRing: '#0B0F17',
+      ink: '#F1F5F9',
+      muted: '#94A3B8',
+    };
+  }
+  return {
+    canvasBg: '#F8FAFC',
+    gridRing: '#CBD5E1',
+    gridSoft: '#E2E8F0',
+    axis: '#CBD5E1',
+    helix: 'rgba(29,78,216,0.38)',
+    source: '#1D4ED8',
+    pi: '#0F766E',
+    kappaFill: 'rgba(217,119,6,0.14)',
+    kappaStroke: '#D97706',
+    kappaSoft: 'rgba(217,119,6,0.30)',
+    fdkFill: 'rgba(220,38,38,0.12)',
+    fdkStroke: '#DC2626',
+    fdkSoft: 'rgba(220,38,38,0.32)',
+    tdFill: 'rgba(71,85,105,0.08)',
+    tdStroke: '#334155',
+    voxel: '#DC2626',
+    dotRing: '#FFFFFF',
+    ink: '#0F172A',
+    muted: '#475569',
+  };
+}
 
 function helixPt(s, h) {
   return [R_S * Math.cos(s), R_S * Math.sin(s), (h / (2 * Math.PI)) * s];
@@ -468,23 +643,25 @@ function draw3DLine(a, b, color, width, dash = []) {
   ctx3.restore();
 }
 
-function draw3DDot(p, r, color, label, offsetX = 8, offsetY = -6) {
+function draw3DDot(p, r, color, ring, label, offsetX = 8, offsetY = -6) {
   const pp = project3D(p);
   ctx3.save();
   ctx3.fillStyle = color;
   ctx3.beginPath(); ctx3.arc(pp.x, pp.y, r, 0, Math.PI * 2); ctx3.fill();
-  ctx3.strokeStyle = '#070b14'; ctx3.lineWidth = 1.5; ctx3.stroke();
+  ctx3.strokeStyle = ring; ctx3.lineWidth = 1.6; ctx3.stroke();
   if (label) {
     ctx3.fillStyle = color;
-    ctx3.font = 'bold 11.5px ui-monospace, Consolas, sans-serif';
+    ctx3.font = 'bold 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx3.fillText(label, pp.x + offsetX, pp.y + offsetY);
   }
   ctx3.restore();
 }
 
 function render3D(pi) {
+  const P = palette();
   const W3 = cv3d.width, H3 = cv3d.height;
-  ctx3.clearRect(0, 0, W3, H3);
+  ctx3.fillStyle = P.canvasBg;
+  ctx3.fillRect(0, 0, W3, H3);
 
   const rFov = 0.46, zHalf = 0.92;
   [-zHalf, 0, zHalf].forEach(zRing => {
@@ -494,14 +671,14 @@ function render3D(pi) {
       const pp = project3D([rFov * Math.cos(a), rFov * Math.sin(a), zRing]);
       if (i === 0) ctx3.moveTo(pp.x, pp.y); else ctx3.lineTo(pp.x, pp.y);
     }
-    ctx3.strokeStyle = zRing === 0 ? 'rgba(148,163,184,0.22)' : 'rgba(148,163,184,0.14)';
+    ctx3.strokeStyle = zRing === 0 ? P.gridRing : P.gridSoft;
     ctx3.lineWidth = 1; ctx3.stroke();
   });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * 2 * Math.PI;
-    draw3DLine([rFov * Math.cos(a), rFov * Math.sin(a), -zHalf], [rFov * Math.cos(a), rFov * Math.sin(a), zHalf], 'rgba(148,163,184,0.12)', 1);
+    draw3DLine([rFov * Math.cos(a), rFov * Math.sin(a), -zHalf], [rFov * Math.cos(a), rFov * Math.sin(a), zHalf], P.gridSoft, 1);
   }
-  draw3DLine([0, 0, -1.15], [0, 0, 1.15], 'rgba(148,163,184,0.28)', 1, [3, 4]);
+  draw3DLine([0, 0, -1.15], [0, 0, 1.15], P.gridRing, 1, [3, 4]);
 
   const sMin = -2.2 * Math.PI, sMax = 2.2 * Math.PI;
   ctx3.beginPath();
@@ -510,7 +687,7 @@ function render3D(pi) {
     const pp = project3D(helixPt(s, pitch));
     if (i === 0) ctx3.moveTo(pp.x, pp.y); else ctx3.lineTo(pp.x, pp.y);
   }
-  ctx3.strokeStyle = 'rgba(56, 189, 248, 0.42)'; ctx3.lineWidth = 2; ctx3.stroke();
+  ctx3.strokeStyle = P.helix; ctx3.lineWidth = 1.9; ctx3.stroke();
 
   ctx3.beginPath();
   for (let i = 0; i <= 100; i++) {
@@ -518,14 +695,14 @@ function render3D(pi) {
     const pp = project3D(helixPt(s, pitch));
     if (i === 0) ctx3.moveTo(pp.x, pp.y); else ctx3.lineTo(pp.x, pp.y);
   }
-  ctx3.strokeStyle = '#34d399'; ctx3.lineWidth = 4.2; ctx3.stroke();
+  ctx3.strokeStyle = P.pi; ctx3.lineWidth = 3.6; ctx3.stroke();
 
   const ptSb = helixPt(pi.sb, pitch);
   const ptSt = helixPt(pi.st, pitch);
-  draw3DLine(ptSb, ptSt, '#34d399', 2.8);
-  draw3DDot(ptSb, 5.5, '#34d399', 'y(s_b)', -48, 4);
-  draw3DDot(ptSt, 5.5, '#34d399', 'y(s_t)', 8, 4);
-  draw3DDot([vx, vy, vz], 6.5, '#f43f5e', 'voxel x', 10, -8);
+  draw3DLine(ptSb, ptSt, P.pi, 2.4);
+  draw3DDot(ptSb, 5.2, P.pi, P.dotRing, 'y(s_b)', -50, 4);
+  draw3DDot(ptSt, 5.2, P.pi, P.dotRing, 'y(s_t)', 8, 4);
+  draw3DDot([vx, vy, vz], 6.0, P.voxel, P.dotRing, 'voxel x', 10, -8);
 
   const lam = (lamDeg * Math.PI) / 180;
   const psi = (psiDeg * Math.PI) / 180;
@@ -561,40 +738,42 @@ function render3D(pi) {
   ctx3.moveTo(quad[0].x, quad[0].y);
   for (let i = 1; i < 4; i++) ctx3.lineTo(quad[i].x, quad[i].y);
   ctx3.closePath();
-  ctx3.fillStyle = exactKappa ? 'rgba(245, 158, 11, 0.16)' : 'rgba(244, 63, 94, 0.15)';
+  ctx3.fillStyle = exactKappa ? P.kappaFill : P.fdkFill;
   ctx3.fill();
-  ctx3.strokeStyle = exactKappa ? 'rgba(245, 158, 11, 0.85)' : 'rgba(244, 63, 94, 0.85)';
-  ctx3.lineWidth = 1.8;
+  ctx3.strokeStyle = exactKappa ? P.kappaStroke : P.fdkStroke;
+  ctx3.lineWidth = 1.6;
   ctx3.stroke();
   ctx3.restore();
 
-  draw3DDot(p0, 6.5, '#38bdf8', 'source y(λ)', 8, -8);
+  draw3DDot(p0, 6.0, P.source, P.dotRing, 'source y(λ)', 8, -8);
   if (exactKappa && Math.abs(psi) >= 0.06) {
-    draw3DDot(p1, 4.5, '#f59e0b', 'y(λ+ψ)', 7, 4);
-    draw3DDot(p2, 4.5, '#f59e0b', 'y(λ+2ψ)', 7, 4);
-    draw3DLine(p0, p1, 'rgba(245,158,11,0.55)', 1.2, [3, 3]);
-    draw3DLine(p0, p2, 'rgba(245,158,11,0.55)', 1.2, [3, 3]);
+    draw3DDot(p1, 4.3, P.kappaStroke, P.dotRing, 'y(λ+ψ)', 7, 4);
+    draw3DDot(p2, 4.3, P.kappaStroke, P.dotRing, 'y(λ+2ψ)', 7, 4);
+    draw3DLine(p0, p1, P.kappaSoft, 1.2, [3, 3]);
+    draw3DLine(p0, p2, P.kappaSoft, 1.2, [3, 3]);
   }
 
-  ctx3.fillStyle = '#94a3b8';
-  ctx3.font = '11.5px system-ui, sans-serif';
-  ctx3.fillText('Green arc = exact [s_b, s_t] BP interval for voxel x  |  Amber plane = active κ-plane', 14, 22);
+  ctx3.fillStyle = P.muted;
+  ctx3.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctx3.fillText('Teal arc: exact [s_b, s_t] BP interval  |  Ochre plane: active κ-plane', 14, 22);
 }
 
 const cvDet = document.getElementById('cvDet');
 const ctxD = cvDet.getContext('2d');
 
 function renderDetector() {
+  const P = palette();
   const wd = cvDet.width, hd = cvDet.height;
-  const padL = 46, padR = 16, padT = 18, padB = 28;
+  const padL = 48, padR = 16, padT = 18, padB = 28;
   const pw = wd - padL - padR, ph = hd - padT - padB;
-  ctxD.clearRect(0, 0, wd, hd);
+  ctxD.fillStyle = P.canvasBg;
+  ctxD.fillRect(0, 0, wd, hd);
 
   const wMax = Math.max(0.85, Math.abs(tdBounds(ALPHA_MAX, pitch, detMode)[0]) * 1.18);
   const xOf = u => padL + ((u + ALPHA_MAX) / (2 * ALPHA_MAX)) * pw;
   const yOf = w => padT + ph * (0.5 - w / (2 * wMax));
 
-  ctxD.strokeStyle = '#1b2844'; ctxD.lineWidth = 1;
+  ctxD.strokeStyle = P.axis; ctxD.lineWidth = 1;
   ctxD.beginPath();
   ctxD.moveTo(padL, yOf(0)); ctxD.lineTo(wd - padR, yOf(0));
   ctxD.moveTo(xOf(0), padT); ctxD.lineTo(xOf(0), hd - padB);
@@ -614,7 +793,7 @@ function renderDetector() {
     ctxD.lineTo(xOf(u), yOf(bot));
   }
   ctxD.closePath();
-  ctxD.fillStyle = 'rgba(167, 139, 250, 0.14)';
+  ctxD.fillStyle = P.tdFill;
   ctxD.fill();
 
   [0, 1].forEach(idx => {
@@ -625,7 +804,7 @@ function renderDetector() {
       const px = xOf(u), py = yOf(val);
       if (i === 0) ctxD.moveTo(px, py); else ctxD.lineTo(px, py);
     }
-    ctxD.strokeStyle = '#a78bfa'; ctxD.lineWidth = 2.4; ctxD.stroke();
+    ctxD.strokeStyle = P.tdStroke; ctxD.lineWidth = 1.8; ctxD.stroke();
   });
 
   const psiLimit = Math.PI / 2 + ALPHA_MAX;
@@ -639,8 +818,8 @@ function renderDetector() {
       const px = xOf(u), py = yOf(w);
       if (i === 0) ctxD.moveTo(px, py); else ctxD.lineTo(px, py);
     }
-    ctxD.strokeStyle = exactKappa ? 'rgba(245, 158, 11, 0.28)' : 'rgba(244, 63, 94, 0.34)';
-    ctxD.lineWidth = 1.2;
+    ctxD.strokeStyle = exactKappa ? P.kappaSoft : P.fdkSoft;
+    ctxD.lineWidth = 1.1;
     ctxD.stroke();
   }
 
@@ -652,16 +831,16 @@ function renderDetector() {
     const px = xOf(u), py = yOf(w);
     if (i === 0) ctxD.moveTo(px, py); else ctxD.lineTo(px, py);
   }
-  ctxD.strokeStyle = exactKappa ? '#fbbf24' : '#f43f5e';
-  ctxD.lineWidth = 3.2;
+  ctxD.strokeStyle = exactKappa ? P.kappaStroke : P.fdkStroke;
+  ctxD.lineWidth = 2.8;
   ctxD.stroke();
 
-  ctxD.fillStyle = '#c4b5fd'; ctxD.font = 'bold 11.5px system-ui, sans-serif';
-  ctxD.fillText('Upper TD bound (s + π)', padL + 8, padT + 14);
-  ctxD.fillText('Lower TD bound (s − π)', padL + 8, hd - padB - 8);
-  ctxD.fillStyle = '#94a3b8'; ctxD.font = '10.5px ui-monospace, monospace';
+  ctxD.fillStyle = P.tdStroke; ctxD.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctxD.fillText('Upper TD bound (s + π)', padL + 22, padT + 14);
+  ctxD.fillText('Lower TD bound (s − π)', padL + 22, hd - padB - 8);
+  ctxD.fillStyle = P.muted; ctxD.font = '10.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
   ctxD.fillText('u / fan angle α', wd * 0.43, hd - 7);
-  ctxD.fillText('w (row)', 4, padT + 12);
+  ctxD.fillText('w (row)', 6, padT + 14);
 }
 
 function updateAll() {
@@ -679,22 +858,22 @@ function updateAll() {
   document.getElementById('outSpan').textContent = `${spanDeg.toFixed(1)}° < 360°`;
 
   document.getElementById('detModeLbl').textContent = detMode === 'curve'
-    ? 'Curved detector: sinusoidal κ-filtering curves'
+    ? 'Curved detector: sinusoidal κ-curves'
     : 'Flat detector: exact slanted linear κ-lines';
 
   const mb = document.getElementById('btnMuteKappa');
   mb.className = 'mute-btn ' + (exactKappa ? 'exact' : 'fdk');
   mb.textContent = exactKappa
-    ? 'Exact κ-plane Filtering (Katsevich/KatNet) · Click to Compare Horizontal FDK'
-    : 'κ-plane Muted: Horizontal FDK Approximation · Click to Restore Exact Katsevich';
+    ? 'Exact κ-plane Filtering (Katsevich) · Compare Horizontal FDK'
+    : 'κ-plane Muted: Horizontal FDK Approximation · Restore Exact Katsevich';
 
   const diag = document.getElementById('katDiag');
   if (exactKappa) {
     diag.className = 'diag diag-ok';
-    diag.innerHTML = `<strong>Exact Katsevich / KatNet geometry holds:</strong> the bright amber curve is the detector intersection of the 3D κ-plane through <code>y(λ), y(λ+ψ), y(λ+2ψ)</code>. Filtering along κ-lines and backprojecting strictly over <code>[s_b, s_t]</code> stays cone-beam exact even at high pitch <strong>h = ${pitch.toFixed(2)}</strong>.`;
+    diag.innerHTML = `<strong>Exact Katsevich / KatNet geometry holds:</strong> the ochre curve is the detector intersection of the 3D κ-plane through <code>y(λ), y(λ+ψ), y(λ+2ψ)</code>. Filtering along κ-lines and backprojecting over <code>[s_b, s_t]</code> stays cone-beam exact at pitch <strong>h = ${pitch.toFixed(2)}</strong>.`;
   } else {
     diag.className = 'diag diag-warn';
-    diag.innerHTML = `<strong>Horizontal FDK approximation:</strong> notice how the red horizontal lines cut obliquely across the violet Tam–Danielsson boundary, violating exact inversion conditions. Increase <code>Pitch h</code> above 1.2 to see why cone-beam artifacts emerge.`;
+    diag.innerHTML = `<strong>Horizontal FDK approximation:</strong> red horizontal lines cut obliquely across the Tam–Danielsson boundary, violating exact inversion conditions. Increase <code>Pitch h</code> above 1.2 to see cone-beam mismatch grow.`;
   }
 
   document.getElementById('eqFormula').textContent = detMode === 'curve'
@@ -707,32 +886,32 @@ function updateAll() {
 
 const PIPE_INFO = {
   cf1: {
-    tag: 'Fixed Analytical Operator (DifferentiableCF1Curve)', cls: 'tag-a',
-    title: 'Step 1 · CF1 Chain Derivative & Cone Weighting',
+    tag: 'Fixed Analytical Operator (DifferentiableCF1Curve)', cls: '',
+    title: '01 · CF1 Chain Derivative & Cone Weighting',
     body: 'Applies a 2×1×2 3D convolution kernel for joint source-angle λ and fan-angle α differentiation with intact PyTorch autograd gradients, followed by cone-angle length weighting <code>sdd / √(sdd² + w²)</code>.',
     src: 'KatNet/layers/cf1.py'
   },
   cf3: {
-    tag: 'Geometric Lookup Table (_build_wk_index_map)', cls: 'tag-a',
-    title: 'Step 2 · CF3 Rebinning onto κ-plane Curves',
+    tag: 'Geometric Lookup Table (_build_wk_index_map)', cls: '',
+    title: '02 · CF3 Rebinning onto κ-plane Curves',
     body: 'Constructs the exact <code>w_k(u, ψ)</code> coordinate table shown above to resample curved/slanted κ-lines into parallel rows via differentiable bilinear grid sampling.',
     src: 'katnet_diffct/src/katnet_diffct/rebinning.py & KatNet/layers/cf345.py'
   },
   cf4: {
     tag: 'Trainable Physical Entry Point (32 Knots · Frozen at Eval)', cls: 'tag-l',
-    title: 'Step 3 · CF4 1D Hilbert Filtering Along κ-lines',
-    body: 'Core 1D FFT Hilbert convolution along each rebinned κ-line. KatNet embeds a single shared <strong>32-parameter even frequency-domain apodization window</strong> (<code>learnable_hilbert_window</code>) that adapts via image-domain supervision and stays frozen at inference.',
+    title: '03 · CF4 1D Hilbert Filtering Along κ-lines',
+    body: 'Core 1D FFT Hilbert convolution along each rebinned κ-line. KatNet embeds a single shared <strong>32-parameter even frequency-domain apodization window</strong> (<code>learnable_hilbert_window</code>) trained via image-domain supervision and frozen at inference.',
     src: 'KatNet/model.py & KatNet/train/learnable_hilbert_window.py'
   },
   cf5: {
-    tag: 'Fixed Analytical Operator (Inverse Rebin + TD Mask)', cls: 'tag-a',
-    title: 'Step 4 · CF5–CF6 Inverse Rebinning & Tam–Danielsson Window',
+    tag: 'Fixed Analytical Operator (Inverse Rebin + TD Mask)', cls: '',
+    title: '04 · CF5–CF6 Inverse Rebinning & Tam–Danielsson Window',
     body: 'Maps filtered κ-lines back onto the native detector <code>(row, col)</code> grid, applies cosine post-weighting, and masks with the smooth Tam–Danielsson window.',
     src: 'katnet_diffct/src/katnet_diffct/rebinning.py'
   },
   bp: {
-    tag: 'Chunked Exact 3D Backprojection (PiLineIndexTheta)', cls: 'tag-l',
-    title: 'Step 5 · Exact PI-line Interval Backprojection',
+    tag: 'Chunked Exact 3D Backprojection (PiLineIndexTheta)', cls: '',
+    title: '05 · Exact PI-line Interval Backprojection',
     body: 'Integrates every voxel x strictly over its unique PI-arc <code>[s_b(x), s_t(x)]</code> onto the vendor DICOM image grid using chunked GPU projection blocks to keep VRAM bounded.',
     src: 'katnet_diffct/src/katnet_diffct/pi_line.py & KatNet/layers/backprojection.py'
   }
@@ -748,6 +927,13 @@ function selectPipe(pid) {
     <div>Source: <code>${d.src}</code></div>
   `;
 }
+
+document.getElementById('btnTheme').onclick = () => {
+  const next = isDark() ? 'swiss-lab' : 'obsidian-cinema';
+  document.documentElement.setAttribute('data-theme', next);
+  document.getElementById('btnTheme').textContent = next === 'obsidian-cinema' ? 'Theme: Dark' : 'Theme: Light';
+  updateAll();
+};
 
 document.querySelectorAll('.pnode').forEach(n => n.addEventListener('click', () => selectPipe(n.dataset.pid)));
 document.getElementById('slX').addEventListener('input', e => { vx = Number(e.target.value) / 100; updateAll(); });
@@ -775,8 +961,8 @@ document.getElementById('btnResetView').onclick = () => { camYaw = 0.62; camPitc
 let sweepTimer = null;
 document.getElementById('btnPlayPsi').onclick = () => {
   const btn = document.getElementById('btnPlayPsi');
-  if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; btn.className = 'pbtn'; btn.textContent = '▶ Sweep All κ-planes'; return; }
-  btn.className = 'pbtn active-amber'; btn.textContent = '⏸ Stop Sweep';
+  if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; btn.className = 'pbtn'; btn.textContent = 'Sweep κ-planes'; return; }
+  btn.className = 'pbtn active-amber'; btn.textContent = 'Stop Sweep';
   let dir = 1;
   sweepTimer = setInterval(() => {
     psiDeg += dir * 3;
