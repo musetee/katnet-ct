@@ -382,16 +382,15 @@ def reconstruct_pwls_huber_diffct(
             acc += float(prod.sum().item())
         return acc
 
-    def _ensure_driver_vram(min_free_bytes: int = 6 * 1024**3) -> None:
-        """Flush PyTorch's caching allocator when raw CUDA driver free memory drops low.
+    def _ensure_driver_vram() -> None:
+        """Return PyTorch's cached blocks to the driver before each projector call.
 
-        Prevents numba-cuda / diffct._execution_plan from seeing starved driver memory
-        while PyTorch retains multi-GiB cached segments across solver iterations.
+        diffct sizes its execution plan from the driver's free memory, which does not count
+        blocks PyTorch keeps cached; on full clinical scans (2 GB per sinogram buffer) those
+        cached blocks alone can leave diffct no room. Memory handling only: no numerical effect.
         """
         if dev.type == "cuda":
-            free_b, _ = torch.cuda.mem_get_info(dev)
-            if free_b < min_free_bytes:
-                torch.cuda.empty_cache()
+            torch.cuda.empty_cache()
 
     def _fwd(v: torch.Tensor) -> torch.Tensor:
         _ensure_driver_vram()
@@ -752,6 +751,9 @@ def pwls_huber_recon(args: argparse.Namespace) -> Path:
         start = time.perf_counter()
         x0 = wfbp_warm_start(sinogram, geometry, device, window=args.wfbp_filter_name)
         logger.info("WFBP warm start in %.1f s", time.perf_counter() - start)
+        import torch
+
+        torch.cuda.empty_cache()
 
     beta_rel = None if args.beta is not None else args.beta_rel
     volume, info = reconstruct_pwls_huber_diffct(
