@@ -1,0 +1,97 @@
+# Evaluation of the trained window on the ten test patients (LDCT2020 Liver subset).
+#   python -m KatNet.train.train --config configs/cfg_train_infer/02_infer_liver.yaml
+#
+# training.evaluate_only selects evaluation. The window settings (number of
+# knots, maximum gain change) are read from the checkpoint, not from this file.
+reconstruction:
+  gpu_id: 0
+  filter_name: none
+  stream_filtering: true
+  cf_batch_size: 256
+  cf5_col_chunk: 128
+  z_chunk_size: 4
+  backproject_lambda_chunk_size: 64
+  lambda_range_method: pi_line
+  projection_downsample_factor: 1
+  hu_calibration: true
+  reverse_projection_order: false
+
+training:
+  output_dir: outputs/infer_liver
+  initialize_from: outputs/train_liver/ckpt/filter_adapter_best.pt
+  resume_from: null
+  evaluate_only: true
+  diagnostic_cases: training_cases
+  save_epoch_zero_diagnostics: false
+
+  log_level: INFO
+  file_log_level: DEBUG
+  log_file: inference.log
+
+  early_stop: false
+  shuffle: false
+  seed: 1339
+
+cases:
+
+  - patient_id: L014
+    proj: 'data/mayo/L014/08-22-2018-NA-NA-20022/1.000000-Full dose projections-35722'
+    target_img: 'data/mayo/L014/12-23-2021-NA-NA-83637/1.000000-Full Dose Images-28591'
+
+  - patient_id: L019
+    proj: 'data/mayo/L019/08-23-2018-NA-NA-11492/1.000000-Full dose projections-77764'
+    target_img: 'data/mayo/L019/12-23-2021-NA-NA-03411/1.000000-Full Dose Images-23860'
+
+  - patient_id: L033
+    proj: 'data/mayo/L033/08-28-2018-NA-NA-93540/1.000000-Full dose projections-02630'
+    target_img: 'data/mayo/L033/12-23-2021-NA-NA-20514/1.000000-Full Dose Images-12321'
+
+  - patient_id: L049
+    proj: 'data/mayo/L049/08-26-2018-NA-NA-28158/1.000000-Full dose projections-15765'
+    target_img: 'data/mayo/L049/12-23-2021-NA-NA-40818/1.000000-Full Dose Images-62638'
+
+  - patient_id: L056
+    proj: 'data/mayo/L056/08-24-2018-NA-NA-07351/1.000000-Full dose projections-52723'
+    target_img: 'data/mayo/L056/12-23-2021-NA-NA-43434/1.000000-Full Dose Images-72444'
+
+  - patient_id: L057
+    proj: 'data/mayo/L057/08-22-2018-NA-NA-24976/1.000000-Full dose projections-09782'
+    target_img: 'data/mayo/L057/12-23-2021-NA-NA-33955/1.000000-Full Dose Images-73465'
+
+  - patient_id: L058
+    proj: 'data/mayo/L058/08-27-2018-NA-NA-07859/1.000000-Full dose projections-44406'
+    target_img: 'data/mayo/L058/12-23-2021-NA-NA-00405/1.000000-Full Dose Images-41349'
+
+  - patient_id: L064
+    proj: 'data/mayo/L064/08-24-2018-NA-NA-90472/1.000000-Full dose projections-23582'
+    target_img: 'data/mayo/L064/12-23-2021-NA-NA-20463/1.000000-Full Dose Images-23308'
+
+  - patient_id: L071
+    proj: 'data/mayo/L071/08-24-2018-NA-NA-81666/1.000000-Full dose projections-44275'
+    target_img: 'data/mayo/L071/12-23-2021-NA-NA-33862/1.000000-Full Dose Images-70507'
+
+  - patient_id: L072
+    proj: 'data/mayo/L072/08-26-2018-NA-NA-53020/1.000000-Full dose projections-02369'
+    target_img: 'data/mayo/L072/12-23-2021-NA-NA-81517/1.000000-Full Dose Images-61227'
+
+adaptive_filter:
+  enabled: true
+  lr: 1.0e-3
+  n_freq_knots: 32
+  max_gain_change: 1.0
+  preserve_low_frequency_knots: 0
+  adaptation_strength: 1.0
+  lambda_curvature: 0.0
+  plot_window: true
+
+learnable_cf1:
+  enabled: false
+  absolute_residual: true
+  kernel_size_lambda: 5
+  kernel_size_alpha: 5
+  residual_init_std: 0.0
+  lr: 1.0e-3
+  weight_decay: 0.0
+  regularization_weight: 1.0e-2
+  dc_weight: 1.0
+  residual_weight: 1.0

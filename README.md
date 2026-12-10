@@ -116,10 +116,14 @@ reconstruction = model(
 
 `KatNet` accepts a `learnable_hilbert_window` module in its constructor, so it can be placed inside a larger trainable network. Without one it is the standard Katsevich reconstruction. Loading scans, the functional API, logging and the command-line tools are described in the [package guide](KatNet/README.md).
 
-Training and evaluation of the learnable window share one entry point:
+Training and evaluation of the learnable window share one entry point. The two configurations below are those of the patient study in the paper (10 training, 4 validation and 10 test patients of the LDCT2020 Liver subset); a CUDA GPU is required:
 
 ```bash
-python -m KatNet.train.train --config path/to/your_config.yaml
+# Train the 32-knot window
+python -m KatNet.train.train --config configs/cfg_train_infer/01_train_liver.yaml
+
+# Evaluate the trained window on the test patients
+python -m KatNet.train.train --config configs/cfg_train_infer/02_infer_liver.yaml
 ```
 
 See the [training guide](KatNet/train/README.md) for the modules behind it.
@@ -139,8 +143,8 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 
 ## Scope of this release
 
-- **Included:** the reconstruction framework, the learnable-window trainer, the baselines listed above, and scanner cards for the public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
-- **Not included:** scanner-specific settings and data of the photon-counting CT phantom study, and the YAML configurations of the training runs reported in the paper.
+- **Included:** the reconstruction framework, the learnable-window trainer with the configurations of the patient study, the baselines listed above, and scanner cards for the public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
+- **Not included:** scanner-specific settings and data of the photon-counting CT phantom study.
 
 ## License and attribution
 
