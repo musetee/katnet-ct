@@ -1,9 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/katnet_hero_dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/katnet_hero_light.svg">
-    <img src="docs/assets/katnet_hero_dark.svg" alt="KatNet: Differentiable Katsevich Reconstruction for Real Helical CT Projection Data" width="100%">
-  </picture>
+  <img src="docs/assets/katnet_hero_cover.png" alt="KatNet: Differentiable Katsevich Reconstruction for Real Helical CT Projection Data" width="100%">
 </p>
 
 <p align="center">
@@ -53,14 +49,10 @@ KatNet is a PyTorch framework that connects measured helical CT projections, sca
 ## Pipeline
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/katnet_pipeline_dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/katnet_pipeline_light.svg">
-    <img src="docs/assets/katnet_pipeline_dark.svg" alt="KatNet differentiable Katsevich reconstruction pipeline and autograd gradient loop" width="100%">
-  </picture>
+  <img src="docs/assets/katnet_pipeline.png" alt="KatNet differentiable Katsevich reconstruction pipeline, learned 32-knot Hilbert window, hold-out liver cohort MAE, and clinical liver ROI comparison" width="100%">
 </p>
 
-During training, an image-domain loss against clinical vendor reference images backpropagates through the exact analytical backprojector (`BP`), `CF6`, and `CF5` to update only the 32 frequency knots in `CF4`. All other steps keep their exact analytical form and can also be called standalone without any learned window.
+During training, an image-domain loss against clinical vendor reference images backpropagates through the exact analytical backprojector (`BP`), `CF6`, and `CF5` to update only the 32 frequency knots in `CF4` (`W_φ(ω)`). All other stages keep their exact analytical form and can be run standalone without any learned window.
 
 ---
 
@@ -123,8 +115,8 @@ All six methods share the same `DICOM-CT-PD` reader, scanner cards, detector-cen
 
 | Method | Family | Autograd | Key characteristic | Entry point |
 | :--- | :--- | :---: | :--- | :--- |
-| **KatNet (32-Knot)** | Differentiable analytical | ✅ | End-to-end learned frequency window in `CF4`, frozen at inference | `python -m KatNet.train.train` |
-| **Katsevich** | Exact analytical | ✅ | Exact PI-line helical reconstruction (`CF1`–`CF6` + BP), optional windows | `python -m KatNet.baseline.recon_kat` |
+| **KatNet (32-Knot)** | Differentiable analytical | Yes | End-to-end learned frequency window in `CF4`, frozen at inference | `python -m KatNet.train.train` |
+| **Katsevich** | Exact analytical | Yes | Exact PI-line helical reconstruction (`CF1`–`CF6` + BP), optional windows | `python -m KatNet.baseline.recon_kat` |
 | **Helical FDK** | Classical analytical | — | Approximate weighted helical Feldkamp–Davis–Kress baseline | `python -m KatNet.baseline.recon_fdk` |
 | **Rebin+FBP** | Classical analytical | — | Single-slice helical-to-fan rebinning with curved-detector FBP | `python -m KatNet.baseline.recon_rebin_fanbeam_curved` |
 | **SIRT (`diffct`)** | Iterative | — | Row/column-normalized SIRT on matched `diffct` cone-beam projector | `python -m KatNet.baseline.recon_sirt` |
@@ -139,19 +131,19 @@ Both interactive demos run directly in the browser at **[katnet.musetee.org](htt
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🧊 3D Clinical CT Equalizer</h3>
+      <h3>3D Clinical CT Equalizer</h3>
       <p>Orbit a 3D torso rendered from public clinical helical CT data with a synchronized native-resolution axial liver slice. Drag the slider to blend continuously from unwindowed Katsevich to the 32-knot KatNet reconstruction and inspect the residual difference.</p>
       <p>
-        <a href="https://katnet.musetee.org/3d"><img src="https://img.shields.io/badge/Launch-3D%20CT%20Equalizer-0ea5e9?style=for-the-badge" alt="Launch 3D CT Equalizer"></a>
-        <a href="docs/katnet_3d_cinema_interactive.html"><img src="https://img.shields.io/badge/Offline-HTML-334155?style=for-the-badge" alt="Offline 3D HTML"></a>
+        <a href="https://katnet.musetee.org/3d"><b>Launch live demo →</b></a> ·
+        <a href="docs/katnet_3d_cinema_interactive.html">Offline HTML</a>
       </p>
     </td>
     <td width="50%" valign="top">
-      <h3>🌀 Helical Geometry Playground</h3>
+      <h3>Helical Geometry Playground</h3>
       <p>Explore the exact PI-line interval <code>[s_b(x), s_t(x)]</code>, Tam–Danielsson detector window, and curved vs. flat κ-plane filtering curves on a normalized textbook geometry, with an interactive step-by-step <code>CF1</code>–<code>CF6</code> inspector.</p>
       <p>
-        <a href="https://katnet.musetee.org/geometry"><img src="https://img.shields.io/badge/Launch-Geometry%20Playground-f59e0b?style=for-the-badge" alt="Launch Geometry Playground"></a>
-        <a href="docs/katnet_geometry_playground.html"><img src="https://img.shields.io/badge/Offline-HTML-334155?style=for-the-badge" alt="Offline Geometry HTML"></a>
+        <a href="https://katnet.musetee.org/geometry"><b>Launch live demo →</b></a> ·
+        <a href="docs/katnet_geometry_playground.html">Offline HTML</a>
       </p>
     </td>
   </tr>
