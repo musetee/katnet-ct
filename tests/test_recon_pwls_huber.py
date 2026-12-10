@@ -1,0 +1,71 @@
+"""Tests for the PWLS-Huber solver (KatNet/baseline/recon_pwls_huber.py) on a small exact operator."""
+import numpy as np
+import pytest
+
+from KatNet.baseline.recon_pwls_huber import (
+    _build_synthetic_3d_ray_operator,
+    build_parser,
+    compute_statistical_weights,
+    solve_pwls_huber_numpy,
+)
+
+SHAPE = (3, 12, 12)
+VIEWS = 12
+
+
+@pytest.fixture(scope="module")
+def operator():
+    return _build_synthetic_3d_ray_operator(SHAPE, VIEWS)
+
+
+def _disc(value=0.02):
+    yy, xx = np.mgrid[:SHAPE[1], :SHAPE[2]] - 5.5
+    return np.broadcast_to(np.where(np.hypot(yy, xx) < 4.0, value, 0.0), SHAPE).copy()
+
+
+def test_operator_is_an_exact_adjoint_pair(operator):
+    fwd, adj = operator
+    rng = np.random.default_rng(1)
+    x, y = rng.random(SHAPE), rng.random((VIEWS, SHAPE[0], SHAPE[2]))
+    assert np.vdot(fwd(x), y) == pytest.approx(np.vdot(x, adj(y)), rel=1e-12)
+
+
+def test_statistical_weights():
+    sino = np.array([[[0.0, 1.0, 2.0, -1.0]]], dtype=np.float32)
+    w = compute_statistical_weights(sino)
+    assert w.mean() == pytest.approx(1.0, rel=1e-6)
+    assert w[0, 0, 0] == pytest.approx(w[0, 0, 3])          # negative line integrals count as 0
+    assert w[0, 0, 0] > w[0, 0, 1] > w[0, 0, 2]              # longer paths, fewer photons, less weight
+    assert w[0, 0, 1] / w[0, 0, 0] == pytest.approx(np.exp(-1.0), rel=1e-5)
+    np.testing.assert_array_equal(compute_statistical_weights(sino, mode="uniform"), 1.0)
+
+
+def test_unregularized_solve_fits_noiseless_data(operator):
+    fwd, adj = operator
+    truth = _disc()
+    sino = fwd(truth)
+    mu, info = solve_pwls_huber_numpy(fwd, adj, sino, SHAPE, beta=0.0, iterations=40)
+    assert info["final_relative_residual"] < 1e-3
+    inside = _disc(1.0) > 0
+    assert mu[inside].mean() == pytest.approx(0.02, rel=0.02)
+
+
+def test_huber_prior_lowers_noise_and_objective_decreases(operator):
+    fwd, adj = operator
+    truth = _disc()
+    rng = np.random.default_rng(0)
+    sino = fwd(truth) + rng.normal(0.0, 0.01, (VIEWS, SHAPE[0], SHAPE[2]))
+    inside = (_disc(1.0) > 0)
+    plain, _ = solve_pwls_huber_numpy(fwd, adj, sino, SHAPE, beta=0.0, iterations=30)
+    smooth, info = solve_pwls_huber_numpy(fwd, adj, sino, SHAPE, beta=2.0, delta_mm_inv=5e-3, iterations=30)
+    history = np.asarray(info["objective_history"])
+    assert np.all(np.diff(history) <= 1e-9 * abs(history[0]))
+    assert info["monotonic_steps"] == info["iterations_completed"]
+    assert smooth[inside].std() < plain[inside].std()
+    assert smooth[inside].mean() == pytest.approx(0.02, rel=0.05)
+
+
+def test_cli_defaults():
+    args = build_parser().parse_args(["--proj-folder", "p"])
+    assert (args.iterations, args.beta_rel, args.beta, args.weighting, args.warm_start) == (
+        25, 1e-3, None, "transmission", "wfbp")
