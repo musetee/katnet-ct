@@ -6,20 +6,18 @@ optional learnable CF1 derivative module. Reconstruction layers remain in
 
 ## Commands
 
-Run from the repository root in your existing training environment:
+Run from the repository root:
 
 ```powershell
-python -m KatNet.train.train --config configs/cfg_train_infer/01_train.yaml
-python -m KatNet.train.train --config configs/cfg_train_infer/02_infer.yaml
+python -m KatNet.train.train --config path/to/train.yaml
+python -m KatNet.train.train --config path/to/infer.yaml
 ```
 
 Training and evaluation use the same `train.py` entry point. Evaluation is
 selected by `training.evaluate_only: true`, not by a separate inference script.
-Your data paths, checkpoint paths, output directories, component switches,
-slice ranges, and other YAML options retain their existing meanings. Only the
-command comments in these two example YAMLs were updated; other YAML files
-were not modified. To migrate other runs, change their command to
-`python -m KatNet.train.train --config <your.yaml>`.
+Data paths, checkpoint paths, output directories, component switches and slice
+ranges are set in the YAML file. The YAML configurations of the runs reported
+in the paper are not part of this release.
 
 ## Modules
 

@@ -1,5 +1,9 @@
 # KatNet package
 
+[Layout](#layout) · [Learnable components](#learnable-reconstruction-components) ·
+[Python API](#python-api) · [Detector column centre](#learned-detector-column-centre-diffct) ·
+[Logging](#logging-and-geometry-diagnostics) · [Command line](#command-line-baselines)
+
 KatNet packages the differentiable Katsevich reconstruction as one engineering
 unit:
 
@@ -17,23 +21,25 @@ projection DICOM -> dataset readers -> geometry
 - `dataset/scanner_cards/`: scanner/data-specific geometry conventions behind
   the unchanged `build_geometry_dict` API; see its [README](dataset/scanner_cards/README.md).
 - `io.py`: shared scan loading, calibration, TIFF, and DICOM output.
-- `baseline/`: Katsevich, FDK, ASTRA, helical rebinning, and batch tools.
+- `baseline/`: Katsevich, helical FDK, SIRT and CGLS (through diffct), helical
+  rebinning utilities, centre calibration, and batch tools.
+- `calibration/`: detector column-centre estimation from the projections.
 - `train/`: mature CF4-window training/inference, optional learnable CF1,
   training losses, scheduling, plotting, and resource-report helpers.
 
 ## Learnable reconstruction components
 
-Run from the repository root using the existing training environment:
+Run from the repository root:
 
 ```powershell
-python -m KatNet.train.train --config configs/cfg_train_infer/01_train.yaml
-python -m KatNet.train.train --config configs/cfg_train_infer/02_infer.yaml
+python -m KatNet.train.train --config path/to/train.yaml
+python -m KatNet.train.train --config path/to/infer.yaml
 ```
 
-Both commands use the same entry point; the inference example sets
-`training.evaluate_only: true`. The YAML schema and checkpoint format are
-unchanged. See [train/README.md](train/README.md) for the module layout and
-compatibility details.
+Both commands use the same entry point; an inference configuration sets
+`training.evaluate_only: true`. The YAML configurations of the runs reported
+in the paper are not part of this release. See
+[train/README.md](train/README.md) for the module layout.
 
 Training-analysis plots are also available as
 `KatNet.train.plot_learned_components`,
@@ -114,8 +120,8 @@ python -m KatNet.baseline.calibrate_center `
 ```
 
 `--center-offsets` scores the scanner card centre plus the given offsets
-instead. Results on the Mayo data are in
-[`docs/diffct_center`](../docs/diffct_center/README.md).
+instead. Geometry calibration is described further in
+[`docs/scanner_cards_and_calibration.md`](../docs/scanner_cards_and_calibration.md#geometry-calibration).
 
 ## Logging and geometry diagnostics
 
@@ -161,8 +167,13 @@ python -m KatNet.baseline.recon_kat --help
 python -m KatNet.baseline.recon_batch --config path/to/reconstruction.yaml
 python -m KatNet.baseline.recon_fdk --help
 python -m KatNet.baseline.recon_sirt --help
-python -m KatNet.baseline.recon_rebin_fanbeam_curved --help
+python -m KatNet.baseline.recon_cgls --help
+python -m KatNet.baseline.calibrate_center --help
 ```
+
+The `rebin` method of `recon_batch` (Rebin+FBP) needs a module that is not
+part of this release; remove `rebin` from `methods` in the YAML file to run
+the Katsevich and FDK reconstructions.
 
 The SIRT command is a standalone iterative validation path; it is not part of
 `recon_batch`. It reuses KatNet's scanner and reconstruction geometry and runs
@@ -209,16 +220,7 @@ output_dir/
     patient_01/ld_report/
       fdk_timing.log
       gpu_memory.log
-  rebin/
-    patient_01/ld/
-      reconstruction.tiff (or the DICOM slices directly)
-    patient_01/ld_report/
-      rebin_curved_fanbeam_timing.log
-      gpu_memory.log
 ```
 
 If `report_subfolder` is omitted, it defaults to a sibling named from the
 reconstruction folder, such as `patient_01/ld_report`.
-
-The former root reconstruction scripts and `pykatsevich` compatibility module
-have been removed. Import and run the `KatNet` package directly.
