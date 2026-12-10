@@ -1,0 +1,36 @@
+# Helical FDK and Rebin+FBP for the two-ROI HU calibration.
+# Their raw values are not on the Katsevich attenuation scale, so the built-in HU conversion is
+# switched off and each volume is saved as a float TIFF (outputs/<fdk|rebin>/<case>/fd/reconstruction.tiff).
+# Then fit and apply the calibration with configs/hu_calibration/*.yaml.
+# python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020_fdk_rebin.yaml --log-level INFO
+defaults:
+  output_dir: outputs
+  device: cuda:0
+  filter_name: none
+  no_hu_calibration: true
+  save_dicom: false
+  projection_downsample_factor: 1
+  stream_filtering: true
+  z_chunk_size: 4
+
+cases:
+  # Calibration cases (used only to fit the HU factors).
+  - case_name: L110
+    proj_folder: 'data/mayo/L110/08-23-2018-NA-NA-30795/1.000000-Full dose projections-95727'
+    img_folder: 'data/mayo/L110/12-23-2021-NA-NA-14786/1.000000-Full Dose Images-17413'
+    report_subfolder: L110/fd_report
+    dicom_subfolder: L110/fd
+    methods: [fdk, rebin]
+  - case_name: L114
+    proj_folder: 'data/mayo/L114/08-24-2018-NA-NA-70215/1.000000-Full dose projections-90283'
+    img_folder: 'data/mayo/L114/12-23-2021-NA-NA-42685/1.000000-Full Dose Images-10183'
+    report_subfolder: L114/fd_report
+    dicom_subfolder: L114/fd
+    methods: [fdk, rebin]
+  # A test case; add the others the same way.
+  - case_name: L014
+    proj_folder: 'data/mayo/L014/08-22-2018-NA-NA-20022/1.000000-Full dose projections-35722'
+    img_folder: 'data/mayo/L014/12-23-2021-NA-NA-83637/1.000000-Full Dose Images-28591'
+    report_subfolder: L014/fd_report
+    dicom_subfolder: L014/fd
+    methods: [fdk, rebin]
