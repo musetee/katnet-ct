@@ -1,0 +1,12 @@
+# Apply HU factors fitted by fdk_fit.yaml to other cases. factor_case selects the CSV row
+# (the calibration case whose a and b are used); the vendor images are not needed here.
+# python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/fdk_apply.yaml
+defaults:
+  calibration_factor_file: outputs/fdk_calibrated/calibration_factors.csv
+  factor_case: L110
+  save_dicom: true
+
+cases:
+  - case_name: L014
+    reconstruction_path: outputs/fdk/L014/fd/reconstruction.tiff
+    saving_folder: outputs/fdk_calibrated/L014/fd
