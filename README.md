@@ -43,8 +43,8 @@ KatNet is a PyTorch framework that connects measured helical CT projections, sca
 - **One pipeline from projections to vendor grids.** Reads measured `DICOM-CT-PD` helical projections and reconstructs directly onto the clinical vendor image grid for voxel-by-voxel comparison.
 - **Analytical physics stays analytical.** View differentiation (`CF1`), cosine weighting (`CF2`), κ-line rebinning (`CF3`), Hilbert filtering (`CF4`), backward interpolation (`CF5`), detector weighting (`CF6`), and PI-line backprojection remain exact PyTorch operators with full autograd support.
 - **32 learnable knots, zero neural layers.** A lightweight frequency-domain apodization window in `CF4` (32 knots in the paper) learns vendor-matched sharpness and noise suppression end-to-end, then freezes for deterministic inference.
-- **Analytical and iterative baselines on identical geometry.** Exact Katsevich, Helical FDK, single-slice Rebin+FBP, helical WFBP and its frequency-split hybrid with Katsevich, plus iterative SIRT, multi-GPU CGLS and PWLS-Huber via [diffct](https://github.com/sypsyp97/diffct) all share the same scanner cards, detector-center calibration, and output grid.
-- **Modular scanner cards & flying focal spot.** Scanner-specific conventions live in small replaceable profiles—cards for public Mayo Clinic GE and Siemens (`z-FFS`) data are built in, and custom cards plug in cleanly.
+- **Analytical and iterative baselines on identical geometry.** Exact Katsevich, Helical FDK, single-slice Rebin+FBP, helical WFBP and its frequency-split hybrid with Katsevich, plus iterative SIRT, multi-GPU CGLS and PWLS-Huber via [diffct](https://github.com/sypsyp97/diffct), and a two-pass bone beam-hardening correction, all share the same scanner cards, detector-center calibration, and output grid.
+- **Scanner cards, geometry calibration & flying focal spot.** Scanner-specific conventions live in small replaceable profiles—cards for public Mayo Clinic GE and Siemens data are built in, and custom cards plug in cleanly. The five geometry offsets of a card are fitted once against vendor images (`KatNet.baseline.calibrate_geometry`). For the Siemens z flying focal spot, Katsevich reconstructs the two focal-spot helices separately (`--ffs two-helix`), and SIRT and CGLS move each view's source to its focal position.
 
 ---
 
@@ -131,6 +131,16 @@ Also available as Python functions in [`KatNet/baseline/recon_circular_fdk.py`](
 
 **Bone beam-hardening correction** ([`KatNet/correction/beam_hardening.py`](KatNet/correction/beam_hardening.py)): a two-pass correction for water-precorrected data, after Joseph and Spital (1978). The first pass segments bone and forward-projects it with `diffct`, a 120 kVp spectrum and NIST attenuation lookup table corrects every line integral, and the second pass reconstructs again (WFBP in `python -m KatNet.correction.beam_hardening`). The spectrum is a generic stand-in, so on clinical data the correction is approximate.
 
+**Flying focal spot and HU scale per method.** Only Katsevich, SIRT and CGLS model the flying focal spot; the other methods treat the scan as one nominal helix. The built-in HU conversion (`hu_factor`) is correct for every method except Helical FDK and Rebin+FBP, which need the [two-ROI HU calibration](#hu-calibration-for-helical-fdk-and-rebinfbp).
+
+| Method | Flying focal spot | HU |
+| :--- | :--- | :--- |
+| Katsevich (`recon_kat`, `recon_batch`) | `--ffs nominal` (default) or `--ffs two-helix`; controls `split`, `split-smoothed` | built-in |
+| KatNet training | nominal helix | built-in |
+| SIRT, CGLS (`diffct`) | each view's source shifted to its focal position (default; `--no-ffs` turns it off) | built-in |
+| Helical WFBP, FS-Hybrid, PWLS-Huber, Parker FDK, bone beam-hardening correction | nominal helix | built-in |
+| Helical FDK, Rebin+FBP | nominal helix | two-ROI calibration |
+
 ---
 
 ## Interactive demos
@@ -202,6 +212,28 @@ python -m KatNet.baseline.recon_cgls \
   --output-dir outputs/cgls \
   --max-iterations 50
 
+# Helical WFBP, and PWLS-Huber via diffct (one GPU; on full-rate Siemens
+# scans add --projection-downsample-factor 2 to fit in 48 GB)
+python -m KatNet.baseline.recon_wfbp \
+  --proj-folder path/to/projection_dicoms \
+  --img-folder path/to/image_dicoms \
+  --output-dir outputs/wfbp
+python -m KatNet.baseline.recon_pwls_huber \
+  --proj-folder path/to/projection_dicoms \
+  --img-folder path/to/image_dicoms \
+  --output-dir outputs/pwls_huber
+
+# Frequency-split hybrid of a Katsevich and a WFBP volume on the same grid
+python -m KatNet.baseline.fs_hybrid \
+  --exact path/to/katsevich_volume --redundant path/to/wfbp_volume \
+  --pixel-spacing 0.66 --output outputs/fs_hybrid.tiff
+
+# Two-pass bone beam-hardening correction (WFBP for both passes)
+python -m KatNet.correction.beam_hardening \
+  --proj-folder path/to/projection_dicoms \
+  --img-folder path/to/image_dicoms \
+  --output-dir outputs/bhc
+
 # Batch reconstruction across multiple cases and analytical methods
 python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020.yaml
 ```
@@ -224,6 +256,25 @@ python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/rebi
 python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/fdk_apply.yaml
 python -m KatNet.calibration.hu_calibration --config configs/hu_calibration/rebin_apply.yaml
 ```
+
+#### Flying focal spot and geometry calibration
+
+```bash
+# Siemens z flying focal spot: reconstruct the two focal-spot helices separately and average
+python -m KatNet.baseline.recon_kat \
+  --proj-folder path/to/projection_dicoms \
+  --img-folder path/to/image_dicoms \
+  --output-dir outputs/kat_two_helix --ffs two-helix
+
+# Fit the five geometry offsets of a scanner card once, against vendor images
+python -m KatNet.baseline.calibrate_geometry \
+  --proj-folder path/to/projection_dicoms \
+  --img-folder path/to/image_dicoms \
+  --output-dir outputs/geometry_fit \
+  --slice-range 72 88
+```
+
+The fit writes `<card_id>.csv` with the fitted offsets; copy it over the card's file or pass `--apply`. The built-in Mayo cards are already calibrated. Details: [two-helix reconstruction](docs/ffs_two_helix.md), [geometry calibration and scanner cards](docs/scanner_cards_and_calibration.md#geometry-calibration).
 
 ### 4. Run the tests
 
@@ -280,7 +331,7 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 
 ## Scope of this release
 
-- **Included:** the differentiable reconstruction framework, the 32-knot learnable-window trainer with patient-study configs, all analytical and `diffct` iterative baselines listed above, and scanner cards for public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
+- **Included:** the differentiable reconstruction framework, the 32-knot learnable-window trainer with patient-study configs, all analytical and `diffct` iterative baselines listed above, the bone beam-hardening correction, flying-focal-spot reconstruction, geometry and HU calibration, and scanner cards for public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
 - **Not included:** scanner-specific settings and data of the photon-counting CT phantom study.
 
 ## License and attribution
