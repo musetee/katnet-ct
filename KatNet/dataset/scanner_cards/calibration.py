@@ -10,8 +10,11 @@ scan reconstructed with that card. It has one row per parameter
     the same number of columns or rows.
 ``x_index_offset``, ``y_index_offset``, ``z_index_offset``
     Voxel grid convention ``coord = (i - (n - offset) / 2) * spacing + centre``.
-    1 centres the grid on the DICOM pixel centres; each step of 1 moves the
-    grid by half a voxel.
+    With ``centre = first_img_pos + n * spacing / 2`` where DICOM
+    ``ImagePositionPatient`` (0020,0032) is the centre of pixel ``(0, 0)``,
+    ``coord[0] = first_img_pos + (offset / 2) * spacing``: ``0`` aligns with the
+    exact DICOM pixel ``(0, 0)`` centres, ``1`` is the neutral half-voxel default,
+    and each step of ``1`` moves the grid by half a voxel.
 ``table_feed_scale`` (optional, default 1)
     Scales the table travel of the projections (their axial positions about
     the middle of the scan, and the pitch derived from them). It applies on

@@ -316,6 +316,9 @@ def test_cf1_flat_exact_linear_derivatives():
         expected_2d[:-1, :-1].unsqueeze(0).expand(views - 1, -1, -1),
         atol=1e-10,
     )
+    # Replicate boundary extension keeps constant non-zero projections spike-free (identically 0).
+    g1_const = cf1_derivative_flat(torch.full_like(sino, 7.25), ds, du, dw, col, row, sdd)
+    assert float(g1_const.abs().max()) < 1e-12
     # Singleton view does not crash and returns zeros.
     g1_single = cf1_derivative_flat(sino[:1], ds, du, dw, col, row, sdd)
     assert g1_single.shape == (1, n_w, n_u) and float(g1_single.abs().max()) == 0.0

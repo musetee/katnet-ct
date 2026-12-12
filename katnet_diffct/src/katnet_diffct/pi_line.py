@@ -286,8 +286,8 @@ def find_lambda_range_by_pi_line(
     theta_all: torch.Tensor,
     total_projs: int,
     margin: int = 1,
-    tol: float = 1e-3,
-    maxiter: int = 100,
+    tol: float = 1e-6,
+    maxiter: int = 40,
 ) -> Tuple[int, int, PiLineIndexTheta]:
     """Solve exact PI-line endpoints ``[s_b, s_t]`` for every voxel on ``(H, W, D)``."""
     del lambda_0  # View range is derived directly from theta_all[0] and delta_s.
@@ -330,12 +330,13 @@ def find_lambda_range_by_pi_line(
         sqrt_t2 = torch.sqrt(t2)
 
         g = theta - rho * torch.sin(theta) * acos_term / sqrt_t2
+        residual = g - beta
+        if float(torch.max(torch.abs(residual)).item()) < float(tol):
+            break
         g1 = (one - rho * rho) / (t2 * sqrt_t2) * (sqrt_t2 - rho * t1 * acos_term)
         g1 = torch.where(torch.abs(g1) < eps, torch.full_like(g1, eps), g1)
 
-        theta = torch.clamp(theta - (g - beta) / g1, min=-torch.pi, max=torch.pi)
-        if float(torch.sum(torch.abs(g - beta)).item()) < float(tol):
-            break
+        theta = torch.clamp(theta - residual / g1, min=-torch.pi, max=torch.pi)
 
     cos_th = torch.cos(theta)
     alpha_arg = torch.clamp(rho * cos_th, -1.0 + eps, 1.0 - eps)

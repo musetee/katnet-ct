@@ -47,8 +47,8 @@ def compute_statistical_weights(
 ) -> np.ndarray:
     """Compute dimensionless inverse-variance Poisson weights normalized to mean 1.0.
 
-    Under Beer-Lambert transmission statistics, Var(g_i) ~ 1 / (I0_v * exp(-g_i)),
-    so Fisher-information weights are proportional to mA_v * exp(-max(g_i, 0)).
+    Under Beer-Lambert transmission statistics, Var(g_i) ~ 1 / (I_k * exp(-g_i)),
+    so Fisher-information weights are proportional to I_k * exp(-max(g_i, 0)).
     """
     sino = np.asarray(sinogram, dtype=np.float32)
     if sino.ndim != 3:
@@ -305,6 +305,7 @@ def reconstruct_pwls_huber_diffct(
     delta_mm_inv: float = 2.905e-4,  # ~15 HU at 70 keV water attenuation (0.019369 mm^-1)
     pad_z_half_mm: float | None = None,
     padded: bool = True,
+    apply_ffs: bool = True,
     step_scale: float = 1.0,
     x0_target_grid: np.ndarray | None = None,
     rel_obj_tol: float | None = None,
@@ -364,7 +365,7 @@ def reconstruct_pwls_huber_diffct(
         float(grid.step),
         np.asarray(grid.center, dtype=np.float64),
         dev,
-        apply_ffs=False,
+        apply_ffs=bool(apply_ffs),
         backend=backend,
     )
 
@@ -633,6 +634,7 @@ def reconstruct_pwls_huber_diffct(
     wall_s = time.perf_counter() - t0
     info = {
         "solver": "pwls_huber",
+        "ffs_enabled": bool(apply_ffs),
         "solver_shape": list(grid.shape),
         "solver_step_mm": float(grid.step),
         "solver_z_span_mm": [float(z_s[0]), float(z_s[-1])],
@@ -752,7 +754,19 @@ def pwls_huber_recon(args: argparse.Namespace) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     sinogram, _, geometry, proj_parser = load_scan(args)
-    weights = compute_statistical_weights(sinogram, mode=args.weighting)
+    raw_ma = getattr(proj_parser, "tube_current_ma", None)
+    tube_current_ma = None
+    if raw_ma is not None:
+        ma_arr = np.asarray(raw_ma, dtype=np.float32).reshape(-1)
+        if ma_arr.shape == (sinogram.shape[0],):
+            if getattr(geometry, "ffs_reverse_views", False):
+                ma_arr = ma_arr[::-1].copy()
+            tube_current_ma = ma_arr
+    weights = compute_statistical_weights(
+        sinogram,
+        tube_current_ma=tube_current_ma,
+        mode=args.weighting,
+    )
     x0 = None
     if args.warm_start == "wfbp":
         start = time.perf_counter()
@@ -762,12 +776,13 @@ def pwls_huber_recon(args: argparse.Namespace) -> Path:
 
         torch.cuda.empty_cache()
 
+    apply_ffs = not bool(getattr(args, "no_ffs", False))
     beta_rel = None if args.beta is not None else args.beta_rel
     volume, info = reconstruct_pwls_huber_diffct(
         sinogram, geometry, proj_parser, weights=weights, device=device,
         iterations=args.iterations, beta=1.0e4 if args.beta is None else args.beta,
         beta_rel=beta_rel, delta_mm_inv=args.delta_mm_inv, padded=not args.image_grid,
-        x0_target_grid=x0,
+        apply_ffs=apply_ffs, x0_target_grid=x0,
     )
     recon = _postprocess(volume, geometry, args)
     reconstruction_path = save_reconstruction(recon, output_dir, args, prefix="pwls_huber")
@@ -780,7 +795,7 @@ def pwls_huber_recon(args: argparse.Namespace) -> Path:
         "hu_calibration": not args.no_hu_calibration,
         "weighting": args.weighting,
         "warm_start": args.warm_start,
-        "flying_focal_spot": "not modelled",
+        "flying_focal_spot": "applied" if apply_ffs else "disabled",
         **info,
     }
     (output_dir / "pwls_huber_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -796,7 +811,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(
         description="Helical PWLS-Huber reconstruction on the diffct projector with the calibrated "
-                    "KatNet geometry (flying focal spot not modelled)"
+                    "KatNet geometry"
     )
     add_scan_arguments(parser, "outputs/pwls_huber_recon")
     parser.add_argument("--iterations", type=int, default=25, help="Conjugate-gradient iterations (default: 25)")

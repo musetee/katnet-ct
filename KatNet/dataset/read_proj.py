@@ -73,6 +73,47 @@ def unpack_tag(data, tag):
             f"type={type(value).__name__}, value={value!r}"
         ) from exc
 
+
+def unpack_float_array_tag(data, tag) -> np.ndarray:
+    """Return a 1-D float32 array from decoded or raw little-endian float32 DICOM tags."""
+    value = data[tag].value
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        raw = bytes(value)
+        if len(raw) == 0 or (len(raw) % 4) != 0:
+            raise ValueError(
+                f"Tag {tag:#010x} contains {len(raw)} raw bytes; expected a positive multiple of 4"
+            )
+        return np.frombuffer(raw, dtype="<f4").astype(np.float32, copy=True)
+    return np.atleast_1d(np.asarray(value, dtype=np.float32)).reshape(-1)
+
+
+def compute_signed_helical_pitch(angles: np.ndarray, z_positions: np.ndarray) -> float:
+    """Compute canonical right-handed signed helical pitch P = 2*pi * dz_s / dlambda [mm/turn].
+
+    In the canonical right-handed algorithm frame ``(x, y, z) = (-x_D, -y_D, -z_D)``
+    with ``lambda = phi - pi/2``, ``dz_s = -dz_D`` and ``dlambda = dphi``, giving:
+
+        P = -2 * pi * (z_D[-1] - z_D[0]) / (phi[-1] - phi[0]),
+
+    where ``phi`` is the unwrapped focal-center angular sequence. When ``Delta phi < 0``
+    (clockwise clinical gantries), ``-(phi[-1] - phi[0]) == max(phi) - min(phi)``,
+    preserving identical signs and magnitudes on existing GE/Siemens scans while
+    yielding the exact mathematical sign on counter-clockwise (``Delta phi > 0``)
+    helices and strict invariance to view-order reversal.
+    """
+    phi = np.unwrap(np.asarray(angles, dtype=np.float64).reshape(-1))
+    z_d = np.asarray(z_positions, dtype=np.float64).reshape(-1)
+    if phi.size != z_d.size:
+        raise ValueError(
+            f"angles ({phi.size}) and z_positions ({z_d.size}) must have equal length"
+        )
+    if phi.size < 2:
+        return 0.0
+    delta_phi = float(phi[-1] - phi[0])
+    if abs(delta_phi) < 1.0e-12:
+        return 0.0
+    return float(-(z_d[-1] - z_d[0]) / (delta_phi / (2.0 * np.pi)))
+
 def read_proj_slice(folder: str, file_slice: slice) -> np.ndarray:
     """Read a contiguous range of projection DICOMs without tqdm. Returns (N, cols, rows) float32."""
     file_names = _naturally_sorted_file_names(folder, dicom_only=True)
@@ -189,7 +230,10 @@ class DicomParser:
     det_central_ZPosition_all: np.ndarray
     RescaleSlope: float
     RescaleIntercept: float
-    pitch_factor_read_from_proj_parser: float
+    pitch_factor_read_from_proj_parser: float | None
+    xray_tube_current: np.ndarray | None
+    photon_statistics: np.ndarray | None
+    tube_current_ma: np.ndarray | None
 
 def extract_dicom_datahead_to_proj_parser(data_headers: list[pydicom.dataset.Dataset], verbose: bool = True, img_parser = None) -> DicomParser:
     manufacturer = data_headers[0].Manufacturer if hasattr(data_headers[0], 'Manufacturer') else "Unknown"
@@ -230,15 +274,19 @@ def extract_dicom_datahead_to_proj_parser(data_headers: list[pydicom.dataset.Dat
 
     try: # try to read the detector central Z position from the DICOM headers, if not available, calculate it uniformlly
         z_positions = np.array([unpack_tag(d, 0x70311002) for d in data_headers])  # DetectorFocalCenterAxialPosition
-        pitch = ((z_positions[-1] - z_positions[0]) / ((np.max(angles) - np.min(angles)) / (2 * np.pi)))  # Mayo does not include the tag TableFeedPerRotation
+        pitch = compute_signed_helical_pitch(angles, z_positions)  # Mayo does not include TableFeedPerRotation in projections
     except Exception as e: # if not available, calculate it mannually
         logger.warning("Error occurred while unpacking z_positions: %s", e)
-        table_feed_per_rotation = img_parser.table_feed_per_rotation if img_parser is not None else 0.0  # TableFeedPerRotation
-        z_positions_first_20 = np.array([unpack_tag(d, 0x70311002) for d in data_headers[:20]])  # DetectorFocalCenterAxialPosition
-        pitch_positive = z_positions_first_20[-1] > z_positions_first_20[0]  # determine basedon z increases or decreases by z_positions_first_20
-        pitch = table_feed_per_rotation if pitch_positive else - table_feed_per_rotation
+        table_feed_per_rotation = float(img_parser.table_feed_per_rotation) if (img_parser is not None and getattr(img_parser, "table_feed_per_rotation", None) is not None) else 0.0
+        n_probe = min(20, len(data_headers))
+        z_positions_probe = np.array([unpack_tag(d, 0x70311002) for d in data_headers[:n_probe]])
+        dz_probe = float(z_positions_probe[-1] - z_positions_probe[0]) if n_probe >= 2 else 0.0
+        dphi_probe = float(angles[n_probe - 1] - angles[0]) if n_probe >= 2 else -1.0
+        # P = -2*pi * dz_D / dphi has sign opposite to dz_D * dphi
+        pitch_sign = -1.0 if (dz_probe * dphi_probe) > 0.0 else 1.0
+        pitch = pitch_sign * abs(table_feed_per_rotation)
         z_start = unpack_tag(data_headers[0], 0x70311002)  # DetectorFocalCenterAxialPosition
-        z_positions = np.array([i * pitch/len(data_headers) for i in range(len(data_headers))]) + z_start
+        z_positions = z_start - (pitch / (2.0 * np.pi)) * (angles - angles[0])
 
     # calculate the spiral pitch factor, which is the ratio of the table feed per rotation to the detector axial coverage.
     calcualte_spiral_pitch_factor = abs(pitch / (nv * dv))
@@ -258,8 +306,41 @@ def extract_dicom_datahead_to_proj_parser(data_headers: list[pydicom.dataset.Dat
     RescaleSlope = data_headers[0].RescaleSlope if hasattr(data_headers[0], 'RescaleSlope') else 0.00019156417041
     RescaleIntercept = data_headers[0].RescaleIntercept if hasattr(data_headers[0], 'RescaleIntercept') else -0.2386586066034
     dv_rebinned = 1  # [mm] Detector pixel v width of rebinned sinogram.
-    nz_rebinned = int((z_positions[-1] - z_positions[0]) / dv_rebinned)
+    nz_rebinned = abs(int(round((z_positions[-1] - z_positions[0]) / dv_rebinned)))
     hu_factor = float(data_headers[0][0x70411001].value)  if 0x70411001 in data_headers[0] else 0.0192  # WaterAttenuationCoefficient (see manual for HU conversion)
+
+    # Optional per-view X-ray tube current / exposure / DICOM-CT-PD PhotonStatistics for PWLS weights.
+    xray_tube_current = None
+    for ma_tag in (0x00181151, 0x00189328, 0x00181152):
+        if ma_tag in data_headers[0]:
+            try:
+                vals = np.array([unpack_tag(d, ma_tag) for d in data_headers], dtype=np.float32)
+                if np.all(np.isfinite(vals)) and float(np.mean(vals)) > 0.0:
+                    xray_tube_current = vals
+                    break
+            except Exception as e:
+                logger.debug("Could not unpack optional tube-current/exposure tag %#010x: %s", ma_tag, e)
+
+    photon_statistics = None
+    if 0x70331065 in data_headers[0]:
+        try:
+            stats = np.stack([unpack_float_array_tag(d, 0x70331065) for d in data_headers], axis=0)
+            if stats.ndim == 2 and stats.shape[1] == 1:
+                stats = stats[:, 0]
+            if np.all(np.isfinite(stats)):
+                photon_statistics = stats
+        except Exception as e:
+            logger.debug("Could not unpack optional PhotonStatistics (7033,1065): %s", e)
+
+    tube_current_ma = xray_tube_current
+    if tube_current_ma is None and photon_statistics is not None:
+        mean_fluence = (
+            photon_statistics.astype(np.float32)
+            if photon_statistics.ndim == 1
+            else np.mean(photon_statistics, axis=-1, dtype=np.float64).astype(np.float32)
+        )
+        if np.all(np.isfinite(mean_fluence)) and float(np.mean(mean_fluence)) > 0.0:
+            tube_current_ma = mean_fluence
 
     # print out the loaded parameters for verification.
     if verbose:
@@ -301,33 +382,37 @@ def extract_dicom_datahead_to_proj_parser(data_headers: list[pydicom.dataset.Dat
         logger.debug("==== HU Conversion ====")
         logger.debug("HU conversion factor (WaterAttenuationCoefficient): %s", hu_factor)
 
-    DicomParser.Manufacturer = manufacturer 
-    DicomParser.angles = angles
-    DicomParser.dangles = dangles
-    DicomParser.dz = dz
-    DicomParser.drho = drho
-    DicomParser.nu = nu
-    DicomParser.nv = nv
-    DicomParser.du = du
-    DicomParser.dv = dv
-    DicomParser.dv_rebinned = dv_rebinned
-    DicomParser.det_central_element = det_central_element
-    DicomParser.dso = dso
-    DicomParser.dsd = dsd
-    DicomParser.ddo = ddo
-    DicomParser.pitch = pitch
-    DicomParser.nz_rebinned = nz_rebinned
-    DicomParser.rotview = rotview
-    DicomParser.hu_factor = hu_factor
-    DicomParser.z_positions = z_positions
-    DicomParser.FlyingFocalSpotMode = FlyingFocalSpotMode
-    DicomParser.det_central_element_all = det_central_element_all
-    DicomParser.dso_all = dso_all
-    DicomParser.dsd_all = dsd_all
-    DicomParser.RescaleSlope = RescaleSlope
-    DicomParser.RescaleIntercept = RescaleIntercept
-    DicomParser.pitch_factor_read_from_proj_parser = pitch_factor_read_from_proj_parser
-    return DicomParser
+    parser = DicomParser()
+    parser.Manufacturer = manufacturer
+    parser.angles = angles
+    parser.dangles = dangles
+    parser.dz = dz
+    parser.drho = drho
+    parser.nu = nu
+    parser.nv = nv
+    parser.du = du
+    parser.dv = dv
+    parser.dv_rebinned = dv_rebinned
+    parser.det_central_element = det_central_element
+    parser.dso = dso
+    parser.dsd = dsd
+    parser.ddo = ddo
+    parser.pitch = pitch
+    parser.nz_rebinned = nz_rebinned
+    parser.rotview = rotview
+    parser.hu_factor = hu_factor
+    parser.z_positions = z_positions
+    parser.FlyingFocalSpotMode = FlyingFocalSpotMode
+    parser.det_central_element_all = det_central_element_all
+    parser.dso_all = dso_all
+    parser.dsd_all = dsd_all
+    parser.RescaleSlope = RescaleSlope
+    parser.RescaleIntercept = RescaleIntercept
+    parser.pitch_factor_read_from_proj_parser = pitch_factor_read_from_proj_parser
+    parser.xray_tube_current = xray_tube_current
+    parser.photon_statistics = photon_statistics
+    parser.tube_current_ma = tube_current_ma
+    return parser
 
 def read_dicom(idx_proj_start, idx_proj_stop, path_dicom, projection_downsample_factor: int = 1, verbose=True, img_parser = None):
     """ Read DICOM-CT-PD projection data and header information following the DICOM-CT-PD User Manual Version 3
@@ -389,10 +474,12 @@ def read_proj_headers(idx_proj_start, idx_proj_stop, folder: str) -> list[pydico
 
 __all__ = [
     "DicomParser",
+    "compute_signed_helical_pitch",
     "extract_dicom_datahead_to_proj_parser",
     "read_dicom",
     "read_proj_headers",
     "read_proj_slice",
     "read_projections",
+    "unpack_float_array_tag",
     "unpack_tag",
 ]
