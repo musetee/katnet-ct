@@ -75,8 +75,11 @@ def cf1_derivative_curve(
             dtype=dtype,
             device=device,
         ).view(1, 1, 2, 1, 2)
+        # Discrete 3-D cross-correlation (no kernel flip) on valid interior pairs;
+        # replicate-extend the trailing boundary derivative so laterally truncated
+        # non-zero projections never suffer a zero-padded -g[..., -1]/du spike.
         d_deriv = F.conv3d(sinogram.unsqueeze(0).unsqueeze(0), kernel)
-        d_deriv = F.pad(d_deriv, (0, 1, 0, 0, 0, 1))
+        d_deriv = F.pad(d_deriv, (0, 1, 0, 0, 0, 1), mode="replicate")
 
     row_t = as_1d_tensor(row_coords, device=device, dtype=dtype)
     if row_t.numel() != n_w:
@@ -144,7 +147,7 @@ def cf1_derivative_flat(
     kernels = torch.stack((k_lam, k_w, k_u), dim=0).unsqueeze(1)  # (3, 1, 2, 2, 2)
 
     derivs = F.conv3d(sinogram.unsqueeze(0).unsqueeze(0), kernels)  # (1, 3, views-1, n_w-1, n_u-1)
-    derivs = F.pad(derivs, (0, 1, 0, 1, 0, 1))
+    derivs = F.pad(derivs, (0, 1, 0, 1, 0, 1), mode="replicate")
     d_proj_term = derivs[0, 0]
     d_w_term = derivs[0, 1]
     d_u_term = derivs[0, 2]

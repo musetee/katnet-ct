@@ -106,7 +106,7 @@ z_index_offset,1.23,"fitted to C001 vendor images with the image-header table fe
 | Parameter | Meaning | Unchanged |
 | --- | --- | --- |
 | `detector_col_offset`, `detector_row_offset` | Added to the header `DetectorCentralElement`, in detector columns and rows | 0 |
-| `x_index_offset`, `y_index_offset`, `z_index_offset` | Voxel grid `coord = (i - (n - offset) / 2) * spacing + centre`; each step of 1 moves the grid by half a voxel | 1 |
+| `x_index_offset`, `y_index_offset`, `z_index_offset` | Voxel grid `coord = (i - (n - offset) / 2) * spacing + centre` (`offset = 0` aligns `coord[0]` with the exact DICOM `ImagePositionPatient` pixel `(0, 0)` centre; each step of `1` moves the grid by half a voxel) | 1 |
 
 The optional `table_feed_scale` (default 1) scales the table travel of the
 projections about the middle of the scan.
