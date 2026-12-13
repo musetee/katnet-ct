@@ -274,31 +274,42 @@ class LearnableCF1Derivative(nn.Module):
         batch_tensor = sinogram.unsqueeze(0).unsqueeze(0)
 
         # Match the original CF1 behavior for very short view sequences.
-        if batch_tensor.shape[2] < 2:
-            batch_tensor = F.pad(batch_tensor, (0, 0, 0, 0, 0, 1))
-
-        kernel = self.effective_kernel(
-            delta_s=delta_s,
-            detector_psize_u=detector_psize_u,
-            device=device,
-            dtype=dtype,
-        )
-        d_derivative_term = F.conv3d(
-            batch_tensor,
-            kernel,
-            padding=(self.pad_lambda, self.pad_w, self.pad_alpha),
-        )
-
-        # Padding a singleton input above is an implementation detail; expose
-        # exactly the same number of views as the standard CF1 module.
-        d_derivative_term = d_derivative_term[:, :, :views, :, :].clone()
-
-        # Preserve the original CF1 boundary convention: the final lambda and
-        # alpha positions contain no forward neighbor and are zero-filled.
-        if d_derivative_term.shape[2] > 0:
-            d_derivative_term[:, :, -1, :, :] = 0.0
-        if d_derivative_term.shape[4] > 0:
-            d_derivative_term[:, :, :, :, -1] = 0.0
+        if views < 2:
+            d_derivative_term = torch.zeros(
+                (1, 1, views, n_w, n_alpha), dtype=dtype, device=device
+            )
+        else:
+            kernel = self.effective_kernel(
+                delta_s=delta_s,
+                detector_psize_u=detector_psize_u,
+                device=device,
+                dtype=dtype,
+            )
+            padded_batch = F.pad(
+                batch_tensor,
+                (
+                    self.pad_alpha,
+                    self.pad_alpha,
+                    self.pad_w,
+                    self.pad_w,
+                    self.pad_lambda,
+                    self.pad_lambda,
+                ),
+                mode="replicate",
+            )
+            d_derivative_term = F.conv3d(padded_batch, kernel, padding=0)
+            # Replicate-extend the trailing forward-difference boundary slots
+            # (out-of-place for autograd safety) so truncated non-zero edges
+            # never introduce a boundary derivative spike or cliff.
+            if n_alpha >= 2:
+                d_derivative_term = torch.cat(
+                    (d_derivative_term[:, :, :, :, :-1], d_derivative_term[:, :, :, :, -2:-1]),
+                    dim=4,
+                )
+            d_derivative_term = torch.cat(
+                (d_derivative_term[:, :, :-1, :, :], d_derivative_term[:, :, -2:-1, :, :]),
+                dim=2,
+            )
 
         row_coords = torch.as_tensor(
             row_coords, dtype=dtype, device=device

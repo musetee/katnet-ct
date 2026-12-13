@@ -209,6 +209,15 @@ def sub_helix_geometry(geometry: SimpleNamespace, views: np.ndarray, offset) -> 
     sub.detector_psize_w = np.float32(float(geometry.detector_psize_w) * magnify)
     sub.row_coords = (np.asarray(geometry.row_coords, dtype=np.float64) * magnify).astype(np.float32)
     sub.cf1_row_coords = (np.asarray(geometry.cf1_row_coords, dtype=np.float64) * magnify).astype(np.float32)
+    if hasattr(geometry, "detector_rows"):
+        det_h = float(geometry.detector_rows) * float(sub.detector_psize_w)
+        if hasattr(geometry, "cone_beam_angle"):
+            sub.cone_beam_angle = np.float32(math.atan((0.5 * det_h) / float(sub.sdd)))
+        if hasattr(geometry, "pitch_factor") and det_h > 0.0:
+            pf = pitch / det_h
+            sub.pitch_factor = np.float32(pf)
+            if hasattr(geometry, "pitch_factor_calibrated"):
+                sub.pitch_factor_calibrated = np.float32(pf * float(sub.sdd) / float(sub.sod))
     sub.z_coord = (np.asarray(geometry.z_coord, dtype=np.float64) + dz + turn * dphi).astype(np.float32)
     return sub
 

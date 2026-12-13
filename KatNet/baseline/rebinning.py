@@ -148,9 +148,9 @@ def rebin_helical_to_fan_beam_torch(
     proj_t = torch.from_numpy(np.asarray(proj_helic, dtype=np.float32)).to(dev) # (total_projs, nu, nv)
     if proj_t.shape != torch.Size([angles_count, nu, nv]):
         proj_t = proj_t.permute(0, 2, 1).contiguous()
-    z_pos = torch.from_numpy(z_pos).to(dev)
-    rebinned_slices_num = len(z_resampled) 
-    z_resampled = torch.tensor(z_resampled).to(dev)
+    z_pos = torch.as_tensor(z_pos, dtype=torch.float32, device=dev)
+    rebinned_slices_num = len(z_resampled)
+    z_resampled = torch.as_tensor(z_resampled, dtype=torch.float32, device=dev)
     logger.debug(
         "z_pos range: %s to %s, rebinned_slices_num: %s",
         z_pos[0],
@@ -158,17 +158,26 @@ def rebin_helical_to_fan_beam_torch(
         rebinned_slices_num,
     )
 
-    u_coords = torch.tensor(u_coords).to(dev) if u_coords is not None else (
-        torch.arange(nu, dtype=torch.float32, device=dev) - nu / 2.0 + 0.5) * du
-    v_coords = torch.tensor(v_coords).to(dev) if v_coords is not None else (
-        torch.arange(nv, dtype=torch.float32, device=dev) - nv/2.0 + 0.5) * dv  # (nv,)
+    u_coords = (
+        torch.as_tensor(u_coords, dtype=torch.float32, device=dev)
+        if u_coords is not None
+        else (torch.arange(nu, dtype=torch.float32, device=dev) - nu / 2.0 + 0.5) * du
+    )
+    v_coords = (
+        torch.as_tensor(v_coords, dtype=torch.float32, device=dev)
+        if v_coords is not None
+        else (torch.arange(nv, dtype=torch.float32, device=dev) - nv / 2.0 + 0.5) * dv
+    )
 
     u2_dsd2 = u_coords ** 2 + dsd ** 2
     cos_num = torch.sqrt(u2_dsd2)     # (nu,)
     if detector_mode == 'flat':
         v_factor_delta_z = u2_dsd2 / (dso * dsd)   # (nu,)
     elif detector_mode == 'curve':
-        v_factor_delta_z = dsd / dso * torch.cos(u_coords)  # (nu,)
+        cos_u = torch.cos(u_coords)
+        if bool((torch.abs(cos_u) < 1e-6).any()):
+            raise ValueError("Curved-detector fan angles u_coords must satisfy |u| < pi/2")
+        v_factor_delta_z = dsd / (dso * cos_u)  # (nu,)
     else:
         raise ValueError(f"Unsupported detector_mode: {detector_mode}")
     
@@ -331,11 +340,15 @@ def rebin_helical_to_fan_beam_torch(
                 .permute(0, 2, 1)
                 .contiguous()
             )
-            weighted = proj_interp
-            # if detector_mode == 'flat':
-            #     weighted = (cos_num.unsqueeze(0).unsqueeze(2) / torch.sqrt(u2_dsd2.unsqueeze(0).unsqueeze(2) + v_delta_z ** 2)) * proj_interp 
-            # elif detector_mode == 'curve':
-            #     weighted = dsd / (torch.sqrt(dsd ** 2 + v_delta_z ** 2)) * proj_interp
+            if detector_mode == 'flat':
+                weighted = (
+                    cos_num.unsqueeze(0).unsqueeze(2)
+                    / torch.sqrt(u2_dsd2.unsqueeze(0).unsqueeze(2) + v_delta_z ** 2)
+                ) * proj_interp
+            elif detector_mode == 'curve':
+                weighted = (dsd / torch.sqrt(dsd ** 2 + v_delta_z ** 2)) * proj_interp
+            else:
+                raise ValueError(f"Unsupported detector_mode: {detector_mode}")
 
             proj_rebinned[
                 angle_index_batch[:, None, None],

@@ -345,7 +345,12 @@ def solver_grid(geometry: SimpleNamespace, *, padded: bool = True) -> SimpleName
     rows = np.asarray(geometry.row_coords, dtype=np.float64)
     half_column = 0.5 * float(np.abs(np.diff(beta)).max(initial=0.0))
     half_row = 0.5 * float(np.abs(np.diff(rows)).max(initial=0.0))
-    radius = sod * math.sin(min(0.5 * math.pi, float(np.abs(beta).max()) + half_column))
+    detector_mode = getattr(geometry, "detector_mode", "curve")
+    if detector_mode == "flat":
+        alpha_max = math.atan((float(np.abs(beta).max()) + half_column) / sdd)
+    else:
+        alpha_max = min(0.5 * math.pi - 1.0e-6, float(np.abs(beta).max()) + half_column)
+    radius = sod * math.sin(alpha_max)
 
     def padding(low, high, target_low, target_high):
         if not padded:
@@ -359,10 +364,22 @@ def solver_grid(geometry: SimpleNamespace, *, padded: bool = True) -> SimpleName
         low, high = float(coords.min()) - 0.5 * step, float(coords.max()) + 0.5 * step
         before, after = padding(low, high, -radius, radius)
         axes[name] = (low - before * step, before, coords.size, before + coords.size + after)
+    # Exact transverse distance envelope from the source circle (radius sod) to
+    # any point in the padded rectangular in-plane grid [x_lo, x_hi] x [y_lo, y_hi]:
+    # for both curved cylindrical (radius sdd about source) and flat (distance sdd)
+    # detectors, the supremum over all gantry angles lambda in [0, 2*pi) is
+    # achieved along the diagonal ray (alpha = 0) to the farthest grid corner at
+    # radius r_corner = hypot(x_max_abs, y_max_abs), giving (sod + r_corner) / sdd.
+    x_lo, x_hi = axes["x"][0], axes["x"][0] + axes["x"][3] * step
+    y_lo, y_hi = axes["y"][0], axes["y"][0] + axes["y"][3] * step
+    r_corner = max(radius, math.hypot(max(abs(x_lo), abs(x_hi)), max(abs(y_lo), abs(y_hi))))
     source_z = np.asarray(geometry.gantry_movements, dtype=np.float64) + float(geometry.gantry_begin_z)
-    reach = np.array([sod - radius, sod + radius]) / sdd
-    ray_low = float(source_z.min() + ((rows.min() - half_row) * reach).min())
-    ray_high = float(source_z.max() + ((rows.max() + half_row) * reach).max())
+    inner_reach = max(0.0, sod - r_corner) / sdd
+    outer_reach = (sod + r_corner) / sdd
+    w_low = float(rows.min() - half_row)
+    w_high = float(rows.max() + half_row)
+    ray_low = float(source_z.min() + min(w_low * inner_reach, w_low * outer_reach))
+    ray_high = float(source_z.max() + max(w_high * inner_reach, w_high * outer_reach))
     z_coord = np.asarray(geometry.z_coord, dtype=np.float64)
     image_low = float(z_coord.min()) - 0.5 * spacing_z
     image_depth = int(math.ceil((float(z_coord.max()) + 0.5 * spacing_z - image_low) / step - 1.0e-6))
@@ -619,7 +636,20 @@ def add_scan_arguments(parser: argparse.ArgumentParser, default_output_dir: str)
     parser.add_argument("--output-dir", default=default_output_dir)
     parser.add_argument("--output-subfolder", default="dicom")
     parser.add_argument("--gpu-id", type=int, default=0)
-    parser.add_argument("--no-ffs", action="store_true", help="Ignore flying focal spot shifts (legacy geometry)")
+    ffs_group = parser.add_mutually_exclusive_group()
+    ffs_group.add_argument(
+        "--ffs",
+        dest="no_ffs",
+        action="store_false",
+        help="Apply per-view flying focal spot shifts (default)",
+    )
+    ffs_group.add_argument(
+        "--no-ffs",
+        dest="no_ffs",
+        action="store_true",
+        help="Ignore flying focal spot shifts (legacy nominal geometry)",
+    )
+    parser.set_defaults(no_ffs=False)
     parser.add_argument("--image-grid", action="store_true", help="Use only the image-sized solver volume (legacy recon_sirt grid)")
     parser.add_argument(
         "--gpu-memory-sample-interval-seconds",

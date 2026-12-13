@@ -134,11 +134,17 @@ def ramp_filter_curved_sinogram(
     *,
     filter_name: str = "ram-lak",
     filter_scale: float = 1.0,
-    cosine_preweight: bool = False,
+    cosine_preweight: bool = True,
     fan_angles: np.ndarray | None = None,
     z_chunk_size: int = 32,
 ) -> np.ndarray:
     """Ramp-filter a curved/equiangular fan-beam sinogram along the detector axis.
+
+    Uses the Kak & Slaney (1988, Ch. 3.4.1) discrete equiangular ramp kernel
+    ``h[0] = 1 / (4 * dgamma^2)``, ``h[k odd] = -1 / (pi * sin(k * dgamma))^2``
+    combined with ``cos(alpha)`` preweighting so backprojection with
+    ``0.5 * sod / (V^2 + T^2)`` recovers physical linear attenuation in
+    ``mm^-1`` with zero radial distortion.
 
     The full array can be very large, so filtering is performed in z-chunks.
     Each chunk still filters along detector coordinate only; chunking in z does
@@ -148,13 +154,26 @@ def ramp_filter_curved_sinogram(
     if sino.ndim != 3:
         raise ValueError(f"Expected sinogram shape (angles, u, z), got {sino.shape}")
 
+    dgamma = float(abs(fan_angle_spacing))
+    if dgamma <= 0.0:
+        raise ValueError(f"fan_angle_spacing must be non-zero, got {fan_angle_spacing}")
+
     n_angles, n_u, n_z = sino.shape
     n_pad = _next_power_of_two(max(64, 2 * n_u))
-    freqs = np.fft.rfftfreq(n_pad, d=float(abs(fan_angle_spacing))).astype(np.float32)
-    window = build_frequency_window(filter_name, freqs)
+    idx = np.arange(n_pad, dtype=np.int64)
+    lags = np.where(idx <= n_pad // 2, idx, idx - n_pad)
+    kernel = np.zeros(n_pad, dtype=np.float64)
+    kernel[0] = 1.0 / (4.0 * dgamma * dgamma)
+    odd_lags = ((np.abs(lags) % 2) == 1) & (np.abs(lags) < n_u)
+    sin_lags = np.sin(lags[odd_lags].astype(np.float64) * dgamma)
+    kernel[odd_lags] = -1.0 / ((np.pi * sin_lags) ** 2)
+    h_freq = np.fft.rfft(kernel).real * dgamma
+
+    freqs = np.fft.rfftfreq(n_pad, d=dgamma).astype(np.float64)
+    window = build_frequency_window(filter_name, freqs).astype(np.float64)
     ramp = (
-        2.0 * np.abs(freqs) * window * float(filter_scale)
-    ).reshape(1, -1, 1)
+        (h_freq * window * float(filter_scale)).astype(np.float32).reshape(1, -1, 1)
+    )
 
     cosine_weight = None
     if cosine_preweight:
@@ -284,10 +303,11 @@ def curved_fanbeam_backprojection_torch(
             ).reshape(z_end - z_start, y_grid.shape[0], x_grid.shape[1])
 
             valid_forward = central > 0.0
+            dist_sq = central * central + transverse * transverse
             if backprojection_weight == "distance_squared":
-                weight = (float(sod) / torch.clamp(central, min=1.0e-6)) ** 2
+                weight = 0.5 * float(sod) / torch.clamp(dist_sq, min=1.0e-6)
             elif backprojection_weight == "distance":
-                weight = float(sod) / torch.clamp(central, min=1.0e-6)
+                weight = 0.5 * float(sod) / torch.sqrt(torch.clamp(dist_sq, min=1.0e-6))
             elif backprojection_weight == "none":
                 weight = torch.ones_like(central)
             else:
@@ -535,7 +555,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--filter-scale", type=float, default=1.0)
     parser.add_argument("--recon-scale", type=float, default=1.0)
     parser.add_argument("--hu-factor", type=float, default=None, )
-    parser.add_argument("--cosine-preweight", action="store_true")
+    cosine_group = parser.add_mutually_exclusive_group()
+    cosine_group.add_argument(
+        "--cosine-preweight",
+        dest="cosine_preweight",
+        action="store_true",
+        default=True,
+        help="Apply curved fan-beam cos(alpha) preweighting before ramp filtering (default).",
+    )
+    cosine_group.add_argument(
+        "--no-cosine-preweight",
+        dest="cosine_preweight",
+        action="store_false",
+        help="Disable curved fan-beam cos(alpha) preweighting.",
+    )
     parser.add_argument(
         "--backprojection-weight",
         choices=("distance_squared", "distance", "none"),

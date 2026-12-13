@@ -210,6 +210,12 @@ def _manual_image_parser(
         raise ValueError("Z pixel spacing must be non-zero")
     return SimpleNamespace(
         Image_Position_Patient=np.stack((first, last)),
+        Image_Orientation_Patient=np.array([1.0, 0.0, 0.0, 0.0, 1.0, 0.0], dtype=np.float64),
+        Patient_Position=None,
+        patient_position=None,
+        row_direction_cosines=np.array([1.0, 0.0, 0.0], dtype=np.float64),
+        col_direction_cosines=np.array([0.0, 1.0, 0.0], dtype=np.float64),
+        slice_normal_cosines=np.array([0.0, 0.0, 1.0], dtype=np.float64),
         Z_Pixel_Spacing=float(z_pixel_spacing),
         Table_Height=float(table_height),
         Reconstruction_Target_Center=target,
