@@ -179,6 +179,7 @@ git clone https://github.com/musetee/katnet-ct.git
 cd katnet-ct
 conda env create -f environment_cuda124.yml   # or environment_cuda128.yml
 conda activate katnet
+pip install -e ./dicom_ct_pd
 pip install -e ./katnet_diffct
 ```
 
@@ -279,7 +280,7 @@ The fit writes `<card_id>.csv` with the fitted offsets; copy it over the card's 
 ### 4. Run the tests
 
 ```bash
-pytest tests katnet_diffct/tests
+pytest tests katnet_diffct/tests dicom_ct_pd/tests
 ```
 
 ---
@@ -321,10 +322,11 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 | :--- | :--- |
 | [`KatNet/layers/`](KatNet/layers) | Differentiable `CF1`–`CF6` filtering and chunked PI-line backprojection |
 | [`KatNet/train/`](KatNet/train) | Training and inference for the learnable Hilbert window ([guide](KatNet/train/README.md)) |
-| [`KatNet/dataset/`](KatNet/dataset) | DICOM-CT-PD reader, helical geometry, and scanner cards ([guide](KatNet/dataset/scanner_cards/README.md)) |
+| [`KatNet/dataset/`](KatNet/dataset) | Compatibility shims over `dicom_ct_pd`, Mayo manifest loaders, and PyTorch two-helix FFS resampling ([scanner cards](KatNet/dataset/scanner_cards/README.md)) |
 | [`KatNet/baseline/`](KatNet/baseline) | CLI reconstruction: Katsevich, Helical FDK, Rebin+FBP, WFBP, FS-Hybrid, SIRT, CGLS, PWLS-Huber, batch runs, and centre calibration |
 | [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation from measured projections, and the two-ROI HU calibration for Helical FDK and Rebin+FBP |
 | [`KatNet/correction/`](KatNet/correction) | Two-pass bone beam-hardening correction with its spectrum and NIST attenuation tables |
+| [`dicom_ct_pd/`](dicom_ct_pd) | Standalone pure-NumPy DICOM-CT-PD reader, scanner cards, calibration CSVs, and 3D vector-geometry adapter ([guide](dicom_ct_pd/README.md)) |
 | [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel following `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
 | [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, custom scanner cards, and multi-GPU CGLS |
 | [`docs/ffs_two_helix.md`](docs/ffs_two_helix.md) | Flying focal spot as two interleaved helices (`--ffs two-helix`) |
