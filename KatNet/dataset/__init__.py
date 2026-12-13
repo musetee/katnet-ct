@@ -3,6 +3,10 @@
 from importlib import import_module
 from typing import Any
 
+from KatNet._dicom_ct_pd import ensure_dicom_ct_pd_importable
+
+ensure_dicom_ct_pd_importable()
+
 __all__ = [
     "build_geometry_dict",
     "discover_mayo_2020_cases",

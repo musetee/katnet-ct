@@ -1,30 +1,29 @@
 # Scanner cards
 
-`KatNet.dataset.geometry.build_geometry_dict` remains the public geometry
-builder, with the same arguments and returned dictionary. No caller or YAML
-changes are required. It handles common acquisition calculations and delegates
-scanner-dependent trajectory, detector, and image-grid conventions to a card.
-Coordinate offsets are read from `calibration/<card_id>.csv` next to the card's
-module (`calibration.py`) and passed to the card as `context.calibration`; the
-returned dictionary adds the applied `calibration`.
+The scanner-card implementation and calibration CSVs live in the standalone
+pure-NumPy subpackage
+[`dicom_ct_pd/src/dicom_ct_pd/scanner_cards/`](../../../dicom_ct_pd/src/dicom_ct_pd/scanner_cards).
+`KatNet.dataset.scanner_cards` and `KatNet.dataset.geometry.build_geometry_dict`
+re-export those objects directly (sharing the exact same `SCANNER_CARDS`
+registry), so no caller or YAML changes are required. Coordinate offsets are
+read from `calibration/<card_id>.csv` next to the card's module in
+`dicom_ct_pd` (`calibration.py`) and passed to the card as
+`context.calibration`; the returned dictionary adds the applied `calibration`.
 
 ## Current profiles
 
-| Card | Validated conventions retained from the original builder |
+| Card | Validated conventions |
 | --- | --- |
-| `ge_discovery_ct750_mayo` | Uniform helix with the image-header table feed; existing GE image-centre rules. Calibration: detector column offset -1.5 (measured with `KatNet.calibration`), grid index offsets 1/1/1.23 (manual 1/1/1 in `ge_discovery_ct750_mayo_legacy_manual_calib.csv`). |
-| `siemens_definition_flash_mayo` | Uniform helix with the image-header table feed; table-height correction; pitch-sign-dependent image-z handling. Calibration: no detector offset, grid index offsets 0/0/1.70 (manual 0/0/2 in `siemens_definition_flash_mayo_legacy_manual_calib.csv`). |
-| `default_dicom_ct_pd` | Fallback for unregistered manufacturers. Uniform helix; detector centre, image grid, and HU factor taken from the DICOM headers without offsets. Not validated for a specific scanner. |
+| `ge_discovery_ct750_mayo` | Uniform helix with the image-header table feed; patient-referenced GE image-centre rules (`s_z = +1`). Calibration: detector column offset `-1.5` (measured with `KatNet.calibration`), grid index offsets `1 / 1 / -0.77` (manual `1 / 1 / -1` in `ge_discovery_ct750_mayo_legacy_manual_calib.csv`). |
+| `siemens_definition_flash_mayo` | Uniform helix with the image-header table feed; table-height correction; bore-fixed orientation driven by `(0018,5100) PatientPosition` (`FFS` vs `HFS`) and `(0020,0037) ImageOrientationPatient`. Calibration: no detector offset, grid index offsets `0 / 0 / -0.30` (manual `0 / 0 / 0` in `siemens_definition_flash_mayo_legacy_manual_calib.csv`). |
+| `default_dicom_ct_pd` | Fallback for unregistered manufacturers. Uniform helix; detector centre, image grid (`0 / 0 / 0` exact DICOM `ImagePositionPatient` alignment), and HU factor taken from the DICOM headers without offsets. Not validated for a specific scanner. |
 
 These are scanner/**data-convention** profiles. Manual offsets and HU overrides
 must not be assumed valid for every dataset from the same hardware model.
-The existing non-square-grid conventions, half-voxel offsets, array dtypes,
-projection reversal, and sign handling are deliberately unchanged. In
-particular, the current Definition Flash negative-pitch handling, including
-the C095/C246 case convention, is retained.
 
-`python -m KatNet.dataset.scanner_cards` lists the registered cards, including
-plugins named in `KATNET_SCANNER_CARD_PLUGINS`.
+`python -m dicom_ct_pd.scanner_cards` (or `python -m KatNet.dataset.scanner_cards`)
+lists the registered cards, including plugins named in
+`DICOM_CT_PD_SCANNER_CARD_PLUGINS` (or legacy `KATNET_SCANNER_CARD_PLUGINS`).
 
 ## Selection
 
@@ -62,13 +61,15 @@ class MyScannerCard(ScannerCard):
 register_scanner_card(MyScannerCard())
 ```
 
-To use such a card with the unchanged KatNet command-line programs, list it in
-`KATNET_SCANNER_CARD_PLUGINS` (comma-separated) as a `.py` file path or as an
-importable module name; it is imported the first time a card is selected:
+To use such a card with `dicom_ct_pd` or the unchanged KatNet command-line
+programs, list it in `DICOM_CT_PD_SCANNER_CARD_PLUGINS` (legacy
+`KATNET_SCANNER_CARD_PLUGINS` is also supported) as a comma-separated list of
+`.py` file paths or importable module names; it is imported the first time a
+card is selected:
 
 ```powershell
-$env:KATNET_SCANNER_CARD_PLUGINS = "D:\private\my_cards\my_scanner.py"
-python -m KatNet.baseline.recon_kat --help
+$env:DICOM_CT_PD_SCANNER_CARD_PLUGINS = "D:\private\my_cards\my_scanner.py"
+python -m dicom_ct_pd.scanner_cards
 ```
 
 A card may override `build_detector_coordinates` to load measured detector

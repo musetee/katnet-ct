@@ -82,7 +82,7 @@ Details of each card are in
 To list the cards that are registered, including your own (see below):
 
 ```powershell
-python -m KatNet.dataset.scanner_cards
+python -m dicom_ct_pd.scanner_cards       # or: python -m KatNet.dataset.scanner_cards
 ```
 
 This also prints the calibration offsets of every card and the file they come
@@ -90,9 +90,10 @@ from.
 
 ## Geometry calibration
 
-Each card reads `calibration/<card_id>.csv` from the folder of its module, for
+Each card reads `calibration/<card_id>.csv` from the folder of its module
+([`dicom_ct_pd/src/dicom_ct_pd/scanner_cards/calibration/`](../dicom_ct_pd/src/dicom_ct_pd/scanner_cards/calibration)), for
 example
-[`ge_discovery_ct750_mayo.csv`](../KatNet/dataset/scanner_cards/calibration/ge_discovery_ct750_mayo.csv):
+[`ge_discovery_ct750_mayo.csv`](../dicom_ct_pd/src/dicom_ct_pd/scanner_cards/calibration/ge_discovery_ct750_mayo.csv):
 
 ```
 parameter,value,note
@@ -249,9 +250,9 @@ register_scanner_card(MyScannerCard())
 Put its offsets in `my_cards/calibration/my_scanner.csv`, in the format of
 [Geometry calibration](#geometry-calibration); copy
 `default_dicom_ct_pd.csv` to start from unchanged values. Other hooks are `build_trajectory` (measured source angles and table
-positions), `image_placement` (image centre, table height, HU factor), and
-`flip_x_for_negative_pitch`; see
-[`base.py`](../KatNet/dataset/scanner_cards/base.py). Replacement detector
+positions), `image_placement` (image centre, table height, HU factor, and
+orientation), see
+[`base.py`](../dicom_ct_pd/src/dicom_ct_pd/scanner_cards/base.py). Replacement detector
 coordinates must use the units and orientation of the uniform coordinates
 returned by `super().build_detector_coordinates(context)`: millimetres for
 rows and radians for columns.
@@ -273,13 +274,14 @@ import it before using KatNet:
 import my_cards.my_scanner  # noqa: F401  registers MyScannerCard
 ```
 
-To use it with the KatNet command-line programs, set
-`KATNET_SCANNER_CARD_PLUGINS` to the path of the card file. The card can be
+To use it with `dicom_ct_pd` or the KatNet command-line programs, set
+`DICOM_CT_PD_SCANNER_CARD_PLUGINS` (legacy `KATNET_SCANNER_CARD_PLUGINS` is
+also honored) to the path of the card file. The card can be
 stored anywhere, also outside the KatNet folder:
 
 ```powershell
-$env:KATNET_SCANNER_CARD_PLUGINS = "D:\private\my_cards\my_scanner.py"
-python -m KatNet.dataset.scanner_cards    # should list my_scanner
+$env:DICOM_CT_PD_SCANNER_CARD_PLUGINS = "D:\private\my_cards\my_scanner.py"
+python -m dicom_ct_pd.scanner_cards       # should list my_scanner
 python -m KatNet.baseline.recon_kat --proj-folder ... --img-folder ...
 ```
 
