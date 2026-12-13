@@ -1,13 +1,17 @@
-"""Validated scanner/data geometry profiles used by the shared builder."""
+"""Compatibility shim re-exporting ``dicom_ct_pd.scanner_cards``."""
 
-from .base import ScannerCard
-from .calibration import GeometryCalibration
-from .default import DefaultDicomCtPdCard
-from .ge_discovery_ct750 import GEDiscoveryCT750Card
-from .registry import load_scanner_card_plugins, register_scanner_card, select_scanner_card
-from .siemens_definition_flash import SiemensDefinitionFlashCard
+from KatNet._dicom_ct_pd import ensure_dicom_ct_pd_importable
 
-__all__ = [
-    "ScannerCard", "GeometryCalibration", "DefaultDicomCtPdCard", "GEDiscoveryCT750Card", "SiemensDefinitionFlashCard",
-    "load_scanner_card_plugins", "register_scanner_card", "select_scanner_card",
-]
+ensure_dicom_ct_pd_importable()
+
+from dicom_ct_pd.scanner_cards import (  # noqa: E402, F401
+    DefaultDicomCtPdCard,
+    GEDiscoveryCT750Card,
+    GeometryCalibration,
+    ScannerCard,
+    SiemensDefinitionFlashCard,
+    load_scanner_card_plugins,
+    register_scanner_card,
+    select_scanner_card,
+)
+from dicom_ct_pd.scanner_cards import __all__  # noqa: E402, F401

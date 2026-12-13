@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dicom-ct-pd"
+version = "0.1.0"
+description = "Standalone pure-NumPy DICOM-CT-PD helical CT reader, canonical geometry builder, scanner cards, and 3D vector-geometry adapter"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "numpy>=1.23",
+    "pydicom>=2.3",
+]
+
+[project.optional-dependencies]
+progress = ["tqdm"]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"dicom_ct_pd.scanner_cards" = ["calibration/*.csv"]

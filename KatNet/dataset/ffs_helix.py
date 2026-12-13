@@ -25,14 +25,25 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from KatNet._dicom_ct_pd import ensure_dicom_ct_pd_importable
+
+ensure_dicom_ct_pd_importable()
+
+from dicom_ct_pd.ffs_geometry import (  # noqa: E402
+    FocalSpotGeometryError,
+    check_alternating_offsets,
+    check_uniform_helix,
+    physical_coordinates_np,
+    reconstruction_radius,
+    resampling_indices_np,
+    sub_helix_geometry,
+    view_offsets,
+)
+
 logger = logging.getLogger(__name__)
 
 MODES = ("nominal", "split", "split-smoothed", "two-helix")
 _INDEX_TOLERANCE = 1.0e-3  # pixels; coordinates are stored as float32
-
-
-class FocalSpotGeometryError(ValueError):
-    """The scan does not meet an assumption of the two-helix reconstruction."""
 
 
 @dataclass(frozen=True)
@@ -44,93 +55,29 @@ class SubHelix:
     report: dict
 
 
-def view_offsets(proj_parser, views: int, *, reverse_views: bool = False) -> np.ndarray:
-    """``(views, 3)`` array of (dphi [rad], dz [mm], drho [mm]) in the view order of the geometry."""
-    columns = []
-    for name in ("dangles", "dz", "drho"):
-        values = np.asarray(getattr(proj_parser, name, np.zeros(views)), dtype=np.float64)
-        if values.shape != (views,) or not np.isfinite(values).all():
-            raise ValueError(f"FFS {name} must contain one finite shift per view")
-        columns.append(values[::-1] if reverse_views else values)
-    return np.stack(columns, axis=1)
-
-
-def check_alternating_offsets(offsets: np.ndarray, *, position_tolerance: float = 1.0e-4,
-                              dphi_tolerance: float = 1.0e-5) -> None:
-    """Require two (dz, drho) pairs alternating with period 2 and a nearly constant dphi."""
-    offsets = np.asarray(offsets, dtype=np.float64)
-    if offsets.ndim != 2 or offsets.shape[1] != 3 or offsets.shape[0] < 4:
-        raise FocalSpotGeometryError("offsets must have shape (views >= 4, 3)")
-    problems = []
-    for parity in (0, 1):
-        spread = np.ptp(offsets[parity::2, 1:], axis=0)
-        if (spread > position_tolerance).any():
-            problems.append(f"(dz, drho) of the {'even' if parity == 0 else 'odd'} views vary by "
-                            f"{spread[0]:.3g}, {spread[1]:.3g} mm (tolerance {position_tolerance:g})")
-    step = np.abs(np.median(offsets[0::2, 1:], axis=0) - np.median(offsets[1::2, 1:], axis=0))
-    if (step <= position_tolerance).all():
-        problems.append("even and odd views have the same (dz, drho): no alternating focal spot")
-    if np.ptp(offsets[:, 0]) >= dphi_tolerance:
-        problems.append(f"dphi varies by {np.ptp(offsets[:, 0]):.3g} rad (tolerance {dphi_tolerance:g})")
-    if problems:
-        raise FocalSpotGeometryError("Not a two-position flying focal spot: " + "; ".join(problems))
-
-
-def check_uniform_helix(angles: np.ndarray, z_positions: np.ndarray, *, angle_tolerance: float = 1.0e-6,
-                        z_tolerance: float = 0.1) -> None:
-    """Require a constant nominal angle step and z linear in the angle.
-
-    Header table positions are quantised (0.01 mm in the Mayo data) and wander
-    by a few hundredths of a millimetre about the line, hence the z tolerance.
-    """
-    angles = np.unwrap(np.asarray(angles, dtype=np.float64))
-    z_positions = np.asarray(z_positions, dtype=np.float64)
-    if angles.shape != z_positions.shape or angles.size < 3:
-        raise FocalSpotGeometryError("angles and z positions must have the same length (>= 3)")
-    steps = np.diff(angles)
-    problems = []
-    if np.ptp(steps) > angle_tolerance:
-        problems.append(f"nominal angle step varies by {np.ptp(steps):.3g} rad (tolerance {angle_tolerance:g})")
-    residual = z_positions - np.polyval(np.polyfit(angles, z_positions, 1), angles)
-    if np.abs(residual).max() > z_tolerance:
-        problems.append(f"z against angle deviates from a line by {np.abs(residual).max():.3g} mm "
-                        f"(tolerance {z_tolerance:g})")
-    if problems:
-        raise FocalSpotGeometryError("Not a uniform helix: " + "; ".join(problems))
-
-
 def physical_coordinates(geometry: SimpleNamespace, offset, beta, row):
     """Physical detector coordinates hit by rays of the source-centred (virtual) detector.
 
-    ``beta`` [rad] and ``row`` [mm] are coordinates on the cylinder of radius
-    ``sdd + drho`` about the shifted source, in the frame of the sub-helix
-    (rotated by dphi). Returned are the fan angle about the nominal focus and
-    the height above the nominal focus on the physical cylinder of radius
-    ``sdd``. ``beta`` and ``row`` broadcast.
+    Thin PyTorch tensor wrapper over :func:`dicom_ct_pd.ffs_geometry.physical_coordinates_np`.
     """
-    dphi, dz, drho = (float(v) for v in offset)
-    radius, distance = float(geometry.sod), float(geometry.sdd)
-    beta = torch.as_tensor(beta, dtype=torch.float64)
-    row = torch.as_tensor(row, dtype=torch.float64)
-    source = ((radius + drho) * math.cos(dphi), (radius + drho) * math.sin(dphi))
-    step_x, step_y = -(distance + drho) * torch.cos(beta - dphi), (distance + drho) * torch.sin(beta - dphi)
-    off_x, off_y = source[0] - radius, source[1]
-    a = (distance + drho) ** 2
-    b = 2.0 * (off_x * step_x + off_y * step_y)
-    c = off_x ** 2 + off_y ** 2 - distance ** 2
-    t = (-b + torch.sqrt(b * b - 4.0 * a * c)) / (2.0 * a)
-    return torch.atan2(source[1] + t * step_y, radius - (source[0] + t * step_x)), -dz + t * row
+    beta_t = torch.as_tensor(beta, dtype=torch.float64)
+    row_t = torch.as_tensor(row, dtype=torch.float64)
+    alpha_np, height_np = physical_coordinates_np(
+        geometry,
+        offset,
+        beta_t.detach().cpu().numpy(),
+        row_t.detach().cpu().numpy(),
+    )
+    return (
+        torch.as_tensor(alpha_np, dtype=torch.float64, device=beta_t.device),
+        torch.as_tensor(height_np, dtype=torch.float64, device=row_t.device),
+    )
 
 
 def resampling_indices(geometry: SimpleNamespace, offset) -> tuple[torch.Tensor, torch.Tensor]:
     """Fractional physical (column, row) indices of every virtual detector pixel, each ``(rows, cols)``."""
-    cols = torch.as_tensor(np.asarray(geometry.col_coords, dtype=np.float64))
-    rows = torch.as_tensor(np.asarray(geometry.row_coords, dtype=np.float64))
-    scale = (float(geometry.sdd) + float(offset[2])) / float(geometry.sdd)
-    beta, height = physical_coordinates(geometry, offset, cols[None, :], scale * rows[:, None])
-    col_index = (beta - cols[0]) * (cols.numel() - 1) / (cols[-1] - cols[0])
-    row_index = (height - rows[0]) * (rows.numel() - 1) / (rows[-1] - rows[0])
-    return col_index.expand_as(row_index), row_index
+    col_np, row_np = resampling_indices_np(geometry, offset)
+    return torch.from_numpy(col_np), torch.from_numpy(row_np)
 
 
 def _resample(views: torch.Tensor, col_index: torch.Tensor, row_index: torch.Tensor, chunk: int = 128) -> torch.Tensor:
@@ -172,62 +119,6 @@ def _smooth(views: torch.Tensor, col_index: torch.Tensor, row_index: torch.Tenso
             block = b * (tap(0) + tap(4)) + a * (tap(1) + tap(3)) + (1.0 - 2.0 * a - 2.0 * b) * tap(2)
         out[start:start + chunk] = block
     return out
-
-
-def sub_helix_geometry(geometry: SimpleNamespace, views: np.ndarray, offset) -> SimpleNamespace:
-    """Geometry of the helix through ``views`` (every second view) with the source shifted by ``offset``.
-
-    The sub-helix is written in the pipeline's own form (source height
-    ``pitch * angle / 2 pi``), so its z offset moves the reconstruction grid
-    instead of the source.
-    """
-    dphi, dz, drho = (float(v) for v in offset)
-    pitch, delta = float(geometry.pitch_per_turn_orig), float(geometry.delta_s)
-    source_pos = np.asarray(geometry.source_pos, dtype=np.float64)
-    turn = pitch / (2.0 * math.pi)
-    expected = (delta * np.arange(source_pos.size), turn * source_pos, turn * float(geometry.lambda_0))
-    actual = (source_pos, np.asarray(geometry.gantry_movements, dtype=np.float64), float(geometry.gantry_begin_z))
-    scale = max(1.0, abs(turn) * (abs(float(geometry.lambda_0)) + np.abs(source_pos).max()))
-    if any(np.abs(np.asarray(e) - np.asarray(a)).max() > 1.0e-4 * scale for e, a in zip(expected, actual)):
-        raise FocalSpotGeometryError("The geometry is not a uniformly sampled helix with z = pitch * angle / 2 pi")
-    views = np.asarray(views)
-    if views.size < 2 or (np.diff(views) != 2).any():
-        raise FocalSpotGeometryError("A sub-helix consists of every second view")
-    magnify = (float(geometry.sdd) + drho) / float(geometry.sdd)
-    lambda_0 = float(geometry.lambda_0) + source_pos[views[0]] + dphi
-    sub = SimpleNamespace(**vars(geometry))
-    sub.sod = np.float32(float(geometry.sod) + drho)
-    sub.sdd = np.float32(float(geometry.sdd) + drho)
-    sub.delta_s = np.float32(2.0 * delta)
-    sub.lambda_0 = np.float32(lambda_0)
-    sub.source_pos = (2.0 * delta * np.arange(views.size)).astype(np.float32)
-    sub.gantry_movements = (turn * 2.0 * delta * np.arange(views.size)).astype(np.float32)
-    sub.gantry_begin_z = np.float32(turn * lambda_0)
-    sub.total_projs = sub.angles_count = np.int32(views.size)
-    if hasattr(geometry, "projections_per_2pi"):
-        sub.projections_per_2pi = np.int32(int(geometry.projections_per_2pi) // 2)
-    sub.detector_psize_w = np.float32(float(geometry.detector_psize_w) * magnify)
-    sub.row_coords = (np.asarray(geometry.row_coords, dtype=np.float64) * magnify).astype(np.float32)
-    sub.cf1_row_coords = (np.asarray(geometry.cf1_row_coords, dtype=np.float64) * magnify).astype(np.float32)
-    if hasattr(geometry, "detector_rows"):
-        det_h = float(geometry.detector_rows) * float(sub.detector_psize_w)
-        if hasattr(geometry, "cone_beam_angle"):
-            sub.cone_beam_angle = np.float32(math.atan((0.5 * det_h) / float(sub.sdd)))
-        if hasattr(geometry, "pitch_factor") and det_h > 0.0:
-            pf = pitch / det_h
-            sub.pitch_factor = np.float32(pf)
-            if hasattr(geometry, "pitch_factor_calibrated"):
-                sub.pitch_factor_calibrated = np.float32(pf * float(sub.sdd) / float(sub.sod))
-    sub.z_coord = (np.asarray(geometry.z_coord, dtype=np.float64) + dz + turn * dphi).astype(np.float32)
-    return sub
-
-
-def reconstruction_radius(geometry: SimpleNamespace) -> float:
-    """Largest distance from the rotation axis inside the circular field of view of the image grid."""
-    x = np.asarray(geometry.x_coord, dtype=np.float64)
-    y = np.asarray(geometry.y_coord, dtype=np.float64)
-    centre = math.hypot(0.5 * (x.min() + x.max()), 0.5 * (y.min() + y.max()))
-    return centre + 0.5 * max(np.ptp(x) + abs(x[1] - x[0]), np.ptp(y) + abs(y[1] - y[0]))
 
 
 def edge_report(sub: SimpleNamespace, col_index: torch.Tensor, row_index: torch.Tensor, fov_radius: float) -> dict:

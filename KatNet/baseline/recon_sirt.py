@@ -32,7 +32,17 @@ os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 import numpy as np
 import torch
 
+from KatNet._dicom_ct_pd import ensure_dicom_ct_pd_importable
 from KatNet.logging_utils import add_logging_arguments, configure_logging_from_args
+
+ensure_dicom_ct_pd_importable()
+
+from dicom_ct_pd.vector_geometry import (  # noqa: E402, F401
+    _center_and_step,
+    build_vector_geometry,
+    reconstruction_voxel_spacing_mm,
+    solver_grid,
+)
 
 logger = logging.getLogger(__spec__.name if __spec__ is not None else __name__)
 
@@ -199,201 +209,45 @@ def load_scan(args: argparse.Namespace):
     return loaded.sinogram, volume_shape, geometry, loaded.proj_parser
 
 
-def _center_and_step(coordinates: np.ndarray, fallback_step: float, name: str) -> tuple[float, float]:
-    """Centre and median step of detector coordinates; warns when they are not uniform."""
-    center_index = 0.5 * (coordinates.size - 1)
-    center = float(np.interp(center_index, np.arange(coordinates.size), coordinates))
-    if coordinates.size == 1:
-        return center, float(fallback_step)
-    differences = np.diff(coordinates)
-    step = float(np.median(differences))
-    if step == 0.0 or not np.isfinite(step):
-        raise ValueError(f"{name} coordinates have an invalid detector step")
-    maximum_deviation = float(np.max(np.abs(differences - step)))
-    if maximum_deviation > max(1.0e-6, abs(step) * 1.0e-3):
-        logger.warning(
-            "%s detector coordinates are not uniform; the projector uses "
-            "their median step %.8g (maximum deviation %.8g)",
-            name, step, maximum_deviation,
-        )
-    return center, step
-
-
-def reconstruction_voxel_spacing_mm(
-    geometry: SimpleNamespace,
-) -> tuple[float, float, float]:
-    """Calculate positive ``(z, y, x)`` spacing from reconstruction coordinates."""
-
-    def coordinate_spacing(
-        coordinates: np.ndarray, fallback_spacing: float, name: str
-    ) -> float:
-        coordinates = np.asarray(coordinates, dtype=np.float64)
-        if coordinates.size == 0 or not np.isfinite(coordinates).all():
-            raise ValueError(f"{name} coordinates must be finite and non-empty")
-        if coordinates.size == 1:
-            spacing = abs(float(fallback_spacing))
-        else:
-            differences = np.abs(np.diff(coordinates))
-            spacing = float(np.median(differences))
-            if not np.allclose(
-                differences, spacing, rtol=1.0e-4, atol=1.0e-6
-            ):
-                raise ValueError(f"{name} coordinates must be uniformly spaced")
-        if spacing <= 0.0 or not np.isfinite(spacing):
-            raise ValueError(f"{name} spacing must be finite and positive")
-        return spacing
-
-    spacing_x = coordinate_spacing(
-        geometry.x_coord, geometry.phantom_voxel_size_xy, "X"
-    )
-    spacing_y = coordinate_spacing(
-        geometry.y_coord, geometry.phantom_voxel_size_xy, "Y"
-    )
-    spacing_z = coordinate_spacing(
-        geometry.z_coord, geometry.phantom_voxel_size_z, "Z"
-    )
-    return spacing_z, spacing_y, spacing_x
-
-
 def build_projector(geometry: SimpleNamespace, proj_parser, volume_shape: tuple[int, int, int],
                     voxel_size: float, volume_center: np.ndarray, device: torch.device,
                     *, apply_ffs: bool = True, **projector_options):
     """diffct projector of the KatNet helical geometry for a cubic-voxel volume.
 
-    ``build_geometry_dict`` stores curved-detector transverse coordinates in
-    angular units and detector-row coordinates in millimetres. Those arrays
-    are used directly so scanner-specific centre offsets and axis directions
-    are preserved; ``proj_parser`` supplies only singleton-axis fallbacks.
-    A curved detector is a cylinder of radius ``sdd`` about the source; its
-    column coordinate is arc length. World coordinates are shifted so that
-    ``volume_center`` lies at the volume origin. ``projector_options`` go to
-    ``diffct.Projector``, e.g. ``distributed=True``.
+    Delegates per-view vector trajectory, detector geometry, and flying-focal-spot
+    source displacement to :func:`dicom_ct_pd.vector_geometry.build_vector_geometry`.
+    World coordinates are shifted so that ``volume_center`` lies at the volume
+    origin. ``projector_options`` go to ``diffct.Projector``, e.g. ``distributed=True``.
     """
     from diffct import Projector
-    from KatNet.dataset.focal_spot import shifted_source
 
-    sod = float(geometry.sod)
-    sdd = float(geometry.sdd)
-    detector_rows = int(geometry.detector_rows)
-    detector_cols = int(geometry.detector_cols)
-    col_coords = np.asarray(geometry.col_coords, dtype=np.float64)
-    row_coords = np.asarray(geometry.row_coords, dtype=np.float64)
-    if col_coords.shape != (detector_cols,):
-        raise ValueError(f"geometry.col_coords has shape {col_coords.shape}; expected ({detector_cols},)")
-    if row_coords.shape != (detector_rows,):
-        raise ValueError(f"geometry.row_coords has shape {row_coords.shape}; expected ({detector_rows},)")
-    beta_center, beta_step = _center_and_step(col_coords, float(proj_parser.du) / sdd, "Column")
-    row_center_mm, row_step_mm = _center_and_step(row_coords, float(proj_parser.dv), "Row")
-
-    angles = torch.as_tensor(np.asarray(geometry.source_pos, dtype=np.float64) + float(geometry.lambda_0),
-                             device=device)
-    z_shift = torch.as_tensor(np.asarray(geometry.gantry_movements, dtype=np.float64)
-                              + float(geometry.gantry_begin_z), device=device)
-    if angles.shape != z_shift.shape:
-        raise ValueError("Source angle and z-position arrays must have equal length")
-    cos_a, sin_a, zero = angles.cos(), angles.sin(), torch.zeros_like(angles)
-    center = torch.as_tensor(volume_center, dtype=torch.float64, device=device)
-    source = torch.stack((sod * cos_a, sod * sin_a, z_shift), 1) - center
-    inward = torch.stack((-cos_a, -sin_a, zero), 1)
-    tangent = torch.stack((-sin_a, cos_a, zero), 1)
-    center_ray = inward * math.cos(beta_center) + tangent * math.sin(beta_center)
-    detector = source + sdd * center_ray
-    detector[:, 2] += row_center_mm
-    column_tangent = -inward * math.sin(beta_center) + tangent * math.cos(beta_center)
-    u_axis = column_tangent * math.copysign(1.0, beta_step)
-    v_axis = torch.stack((zero, zero, torch.full_like(angles, math.copysign(1.0, row_step_mm))), 1)
-    trajectory = tuple(t.float() for t in (source, detector, u_axis, v_axis))
-    shifts = []
-    for name in ("dangles", "dz", "drho"):
-        values = np.asarray(getattr(proj_parser, name, np.zeros(len(angles))), dtype=np.float64)
-        if values.shape != (len(angles),) or not np.isfinite(values).all():
-            raise ValueError(f"FFS {name} must contain one finite shift per view")
-        if getattr(geometry, "ffs_reverse_views", False):
-            values = values[::-1].copy()
-        shifts.append(torch.as_tensor(values, device=device))
-    logger.info("FFS %s: dphi [%.8g, %.8g] rad, dz [%.8g, %.8g] mm, drho [%.8g, %.8g] mm",
-                "applied" if apply_ffs and any(torch.any(s != 0) for s in shifts) else "not applied",
-                *(float(v) for s in shifts for v in (s.min(), s.max())))
-    if apply_ffs and any(torch.any(s != 0) for s in shifts):
-        # KatNet's reconstruction world reverses the DICOM axial direction.
-        corrected = shifted_source(sod, angles, z_shift, shifts[0], -shifts[1], shifts[2]) - center
-        trajectory = (corrected.float(), *trajectory[1:])
+    vg = build_vector_geometry(
+        geometry,
+        proj_parser,
+        volume_center=volume_center,
+        apply_ffs=apply_ffs,
+    )
+    trajectory = tuple(torch.as_tensor(arr, device=device) for arr in vg.to_diffct_arrays())
 
     surface = None
     if getattr(geometry, "detector_mode", None) == "curve":
         # The surface normal is cross(u, v); bend the detector towards the source.
-        toward_source = float(torch.dot(torch.linalg.cross(u_axis[0], v_axis[0]), -center_ray[0]))
-        bend = math.copysign(sdd, toward_source)
+        sdd = vg.sdd
+        bend = vg.bend_sign * sdd
 
         def surface(u, v):
             u, v = u.to(device), v.to(device)
             gamma = u / sdd
             return torch.stack((sdd * gamma.sin(), v, bend * (1 - gamma.cos())), -1).float()
 
-    return Projector(trajectory, volume_shape, (detector_cols, detector_rows),
-                     detector_spacing=(abs(beta_step) * sdd, abs(row_step_mm)),
-                     voxel_spacing=voxel_size, detector_surface=surface, **projector_options)
-
-
-def solver_grid(geometry: SimpleNamespace, *, padded: bool = True) -> SimpleNamespace:
-    """Cubic solver lattice covering the image, optionally the detector FOV and helix cone."""
-    spacing_z, spacing_y, step = reconstruction_voxel_spacing_mm(geometry)
-    if not math.isclose(step, spacing_y, rel_tol=1.0e-4):
-        raise ValueError(f"In-plane spacings differ ({spacing_y}, {step}); cubic voxels need equal x/y spacing")
-    sod, sdd = float(geometry.sod), float(geometry.sdd)
-    beta = np.asarray(geometry.col_coords, dtype=np.float64)
-    rows = np.asarray(geometry.row_coords, dtype=np.float64)
-    half_column = 0.5 * float(np.abs(np.diff(beta)).max(initial=0.0))
-    half_row = 0.5 * float(np.abs(np.diff(rows)).max(initial=0.0))
-    detector_mode = getattr(geometry, "detector_mode", "curve")
-    if detector_mode == "flat":
-        alpha_max = math.atan((float(np.abs(beta).max()) + half_column) / sdd)
-    else:
-        alpha_max = min(0.5 * math.pi - 1.0e-6, float(np.abs(beta).max()) + half_column)
-    radius = sod * math.sin(alpha_max)
-
-    def padding(low, high, target_low, target_high):
-        if not padded:
-            return 0, 0
-        return (max(0, math.ceil((low - target_low) / step - 1.0e-6)),
-                max(0, math.ceil((target_high - high) / step - 1.0e-6)))
-
-    axes = {}
-    for name in ("x", "y"):
-        coords = np.asarray(getattr(geometry, f"{name}_coord"), dtype=np.float64)
-        low, high = float(coords.min()) - 0.5 * step, float(coords.max()) + 0.5 * step
-        before, after = padding(low, high, -radius, radius)
-        axes[name] = (low - before * step, before, coords.size, before + coords.size + after)
-    # Exact transverse distance envelope from the source circle (radius sod) to
-    # any point in the padded rectangular in-plane grid [x_lo, x_hi] x [y_lo, y_hi]:
-    # for both curved cylindrical (radius sdd about source) and flat (distance sdd)
-    # detectors, the supremum over all gantry angles lambda in [0, 2*pi) is
-    # achieved along the diagonal ray (alpha = 0) to the farthest grid corner at
-    # radius r_corner = hypot(x_max_abs, y_max_abs), giving (sod + r_corner) / sdd.
-    x_lo, x_hi = axes["x"][0], axes["x"][0] + axes["x"][3] * step
-    y_lo, y_hi = axes["y"][0], axes["y"][0] + axes["y"][3] * step
-    r_corner = max(radius, math.hypot(max(abs(x_lo), abs(x_hi)), max(abs(y_lo), abs(y_hi))))
-    source_z = np.asarray(geometry.gantry_movements, dtype=np.float64) + float(geometry.gantry_begin_z)
-    inner_reach = max(0.0, sod - r_corner) / sdd
-    outer_reach = (sod + r_corner) / sdd
-    w_low = float(rows.min() - half_row)
-    w_high = float(rows.max() + half_row)
-    ray_low = float(source_z.min() + min(w_low * inner_reach, w_low * outer_reach))
-    ray_high = float(source_z.max() + max(w_high * inner_reach, w_high * outer_reach))
-    z_coord = np.asarray(geometry.z_coord, dtype=np.float64)
-    image_low = float(z_coord.min()) - 0.5 * spacing_z
-    image_depth = int(math.ceil((float(z_coord.max()) + 0.5 * spacing_z - image_low) / step - 1.0e-6))
-    before, after = padding(image_low, image_low + image_depth * step, ray_low, ray_high)
-    z_start = image_low - before * step
-    depth = before + image_depth + after
-    (x_start, x_before, nx, width), (y_start, y_before, ny, height) = axes["x"], axes["y"]
-    center_z = z_start + 0.5 * depth * step if padded else 0.5 * (float(z_coord.min()) + float(z_coord.max()))
-    return SimpleNamespace(
-        step=step, shape=(depth, height, width),
-        center=np.array([x_start + 0.5 * width * step, y_start + 0.5 * height * step, center_z]),
-        z_start=z_start, image_y=slice(y_before, y_before + ny), image_x=slice(x_before, x_before + nx),
-        field_of_view_radius=radius,
-        padding_zyx=[[before, after], [y_before, height - y_before - ny], [x_before, width - x_before - nx]],
+    return Projector(
+        trajectory,
+        volume_shape,
+        vg.detector_shape,
+        detector_spacing=vg.detector_spacing,
+        voxel_spacing=voxel_size,
+        detector_surface=surface,
+        **projector_options,
     )
 
 
