@@ -348,10 +348,8 @@ def solver_grid(geometry: SimpleNamespace, *, padded: bool = True) -> SimpleName
     detector_mode = getattr(geometry, "detector_mode", "curve")
     if detector_mode == "flat":
         alpha_max = math.atan((float(np.abs(beta).max()) + half_column) / sdd)
-        cos_inv = 1.0
     else:
         alpha_max = min(0.5 * math.pi - 1.0e-6, float(np.abs(beta).max()) + half_column)
-        cos_inv = 1.0 / math.cos(alpha_max)
     radius = sod * math.sin(alpha_max)
 
     def padding(low, high, target_low, target_high):
@@ -366,9 +364,18 @@ def solver_grid(geometry: SimpleNamespace, *, padded: bool = True) -> SimpleName
         low, high = float(coords.min()) - 0.5 * step, float(coords.max()) + 0.5 * step
         before, after = padding(low, high, -radius, radius)
         axes[name] = (low - before * step, before, coords.size, before + coords.size + after)
+    # Exact transverse distance envelope from the source circle (radius sod) to
+    # any point in the padded rectangular in-plane grid [x_lo, x_hi] x [y_lo, y_hi]:
+    # for both curved cylindrical (radius sdd about source) and flat (distance sdd)
+    # detectors, the supremum over all gantry angles lambda in [0, 2*pi) is
+    # achieved along the diagonal ray (alpha = 0) to the farthest grid corner at
+    # radius r_corner = hypot(x_max_abs, y_max_abs), giving (sod + r_corner) / sdd.
+    x_lo, x_hi = axes["x"][0], axes["x"][0] + axes["x"][3] * step
+    y_lo, y_hi = axes["y"][0], axes["y"][0] + axes["y"][3] * step
+    r_corner = max(radius, math.hypot(max(abs(x_lo), abs(x_hi)), max(abs(y_lo), abs(y_hi))))
     source_z = np.asarray(geometry.gantry_movements, dtype=np.float64) + float(geometry.gantry_begin_z)
-    inner_reach = max(0.0, sod - radius) / sdd
-    outer_reach = ((sod + radius) / sdd) * cos_inv
+    inner_reach = max(0.0, sod - r_corner) / sdd
+    outer_reach = (sod + r_corner) / sdd
     w_low = float(rows.min() - half_row)
     w_high = float(rows.max() + half_row)
     ray_low = float(source_z.min() + min(w_low * inner_reach, w_low * outer_reach))

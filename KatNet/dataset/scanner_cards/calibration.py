@@ -11,10 +11,10 @@ scan reconstructed with that card. It has one row per parameter
 ``x_index_offset``, ``y_index_offset``, ``z_index_offset``
     Voxel grid convention ``coord = (i - (n - offset) / 2) * spacing + centre``.
     With ``centre = first_img_pos + n * spacing / 2`` where DICOM
-    ``ImagePositionPatient`` (0020,0032) is the centre of pixel ``(0, 0)``,
-    ``coord[0] = first_img_pos + (offset / 2) * spacing``: ``0`` aligns with the
-    exact DICOM pixel ``(0, 0)`` centres, ``1`` is the neutral half-voxel default,
-    and each step of ``1`` moves the grid by half a voxel.
+    ``ImagePositionPatient`` (0020,0032) is the centre of pixel ``(0, 0)`` and
+    slice ``0``, ``coord[0] = first_img_pos + (offset / 2) * spacing``:
+    ``0`` is the neutral DICOM-header-exact alignment along all three axes
+    ``(x, y, z)``, and each step of ``1`` moves the grid by half a voxel.
 ``table_feed_scale`` (optional, default 1)
     Scales the table travel of the projections (their axial positions about
     the middle of the scan, and the pitch derived from them). It applies on
@@ -40,9 +40,9 @@ ALL_PARAMETERS = PARAMETERS + tuple(OPTIONAL_PARAMETERS)
 class GeometryCalibration:
     detector_col_offset: float = 0.0
     detector_row_offset: float = 0.0
-    x_index_offset: float = 1.0
-    y_index_offset: float = 1.0
-    z_index_offset: float = 1.0
+    x_index_offset: float = 0.0
+    y_index_offset: float = 0.0
+    z_index_offset: float = 0.0
     table_feed_scale: float = 1.0
     source: str = ""
 

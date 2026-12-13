@@ -14,10 +14,16 @@ from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
 from pydicom.uid import CTImageStorage, ExplicitVRLittleEndian, generate_uid
 
 from KatNet.baseline.rebinning import rebin_helical_to_fan_beam_torch
+from KatNet.baseline.recon_fdk import backproject_helical_fdk, filter_all_projections
 from KatNet.baseline.recon_pwls_huber import (
     build_parser as build_pwls_parser,
     compute_statistical_weights,
     reconstruct_pwls_huber_diffct,
+)
+from KatNet.baseline.recon_rebin_fanbeam_curved import (
+    curved_fanbeam_backprojection_torch,
+    parse_args as parse_curved_fbp_args,
+    ramp_filter_curved_sinogram,
 )
 from KatNet.baseline.recon_sirt import solver_grid
 from KatNet.dataset.ffs_helix import sub_helix_geometry
@@ -27,7 +33,8 @@ from KatNet.dataset.read_proj import (
     compute_signed_helical_pitch,
     extract_dicom_datahead_to_proj_parser,
 )
-from KatNet.dataset.scanner_cards.calibration import GeometryCalibration
+from KatNet.dataset.scanner_cards import select_scanner_card
+from KatNet.dataset.scanner_cards.calibration import GeometryCalibration, NEUTRAL_CALIBRATION
 from KatNet.train.cf1_learnable import LearnableCF1Derivative
 from katnet_diffct import KatsevichPlan
 from katnet_diffct.filtering import cf1_derivative_curve, cf1_derivative_flat, cf345_filter
@@ -450,12 +457,20 @@ def test_two_helix_sub_geometry_updates_sod_and_sdd_with_drho():
     assert float(sub.pitch_factor_calibrated) == pytest.approx(pitch / expected_w_nom, rel=1e-5)
 
 
-def test_solver_grid_axial_envelope_accounts_for_curved_fan_divergence():
+@pytest.mark.parametrize("detector_mode", ["curve", "flat"])
+def test_solver_grid_axial_envelope_unified_square_corner_bound(detector_mode: str):
     sod, sdd = 595.0, 1085.6
     cols, rows = 736, 64
     du_rad = 1.2858 / sdd
     dw = 1.0947
-    col_coords = (np.arange(cols, dtype=np.float64) - (cols - 1) / 2.0) * du_rad
+    if detector_mode == "curve":
+        col_coords = (np.arange(cols, dtype=np.float64) - (cols - 1) / 2.0) * du_rad
+        alpha_max = float(np.abs(col_coords).max()) + 0.5 * du_rad
+    else:
+        u_max = sdd * math.tan(0.5 * cols * du_rad)
+        col_coords = np.linspace(-u_max, u_max, cols, dtype=np.float64)
+        half_u = 0.5 * float(np.abs(np.diff(col_coords)).max())
+        alpha_max = math.atan((float(np.abs(col_coords).max()) + half_u) / sdd)
     row_coords = (np.arange(rows, dtype=np.float64) - (rows - 1) / 2.0) * dw
     step = 1.0
     xy = (np.arange(16, dtype=np.float64) - 7.5) * step
@@ -468,7 +483,7 @@ def test_solver_grid_axial_envelope_accounts_for_curved_fan_divergence():
         row_coords=row_coords,
         gantry_movements=np.array([-20.0, 20.0], dtype=np.float64),
         gantry_begin_z=0.0,
-        detector_mode="curve",
+        detector_mode=detector_mode,
         phantom_voxel_size_xy=step,
         phantom_voxel_size_z=step,
         x_coord=xy,
@@ -476,18 +491,28 @@ def test_solver_grid_axial_envelope_accounts_for_curved_fan_divergence():
         z_coord=np.array([-5.0, 5.0], dtype=np.float64),
     )
     grid = solver_grid(g, padded=True)
-    alpha_max = float(np.abs(col_coords).max()) + 0.5 * du_rad
     r_fov = sod * math.sin(alpha_max)
+    x_half = 0.5 * grid.shape[2] * grid.step
+    y_half = 0.5 * grid.shape[1] * grid.step
+    r_pad = max(x_half, y_half, r_fov)
+    r_corner = math.hypot(x_half, y_half)
     w_high = float(row_coords.max()) + 0.5 * dw
-    required_z_high = 20.0 + w_high * (sod + r_fov) / (sdd * math.cos(alpha_max))
-    required_z_low = -20.0 - w_high * (sod + r_fov) / (sdd * math.cos(alpha_max))
-    unmagnified_z_high = 20.0 + w_high * (sod + r_fov) / sdd
+
+    # Exact supremum over all gantry angles lambda in [0, 2*pi) on the padded
+    # square grid is achieved along the diagonal central ray (alpha = 0):
+    # (sod + r_corner) / sdd >= sqrt((sod + r_pad)^2 + r_pad^2) / sdd.
+    required_z_high = 20.0 + w_high * (sod + r_corner) / sdd
+    required_z_low = -20.0 - w_high * (sod + r_corner) / sdd
+    cardinal_corner_z_high = 20.0 + w_high * math.hypot(sod + r_pad, r_pad) / sdd
+    circle_only_z_high = 20.0 + w_high * (sod + r_fov) / sdd
 
     grid_z_low = float(grid.z_start)
     grid_z_high = float(grid.z_start + grid.shape[0] * grid.step)
     assert grid_z_low <= required_z_low + 1e-6
     assert grid_z_high >= required_z_high - 1e-6
-    assert grid_z_high > unmagnified_z_high + 2.0  # ~2.8 mm wider on each side at 25 deg
+    assert required_z_high > cardinal_corner_z_high > circle_only_z_high
+    # Must NOT diverge with 1/cos(alpha_max) on wide-fan curved detectors:
+    assert grid_z_high - required_z_high < 2.0 * step
 
 
 # ---------------------------------------------------------------------------
@@ -567,3 +592,340 @@ def test_three_frame_spatial_inversion_and_tube_current_decoding():
     w_ps = compute_statistical_weights(sino, tube_current_ma=parser_ps.tube_current_ma)
     np.testing.assert_allclose(w_ma, w_ps, rtol=1e-6)
     assert float(w_ma[2, 0, 0] / w_ma[0, 0, 0]) == pytest.approx(2.0, rel=1e-5)
+
+
+# ---------------------------------------------------------------------------
+# Round-2 Medical Physics Audit Fixes (CB-SSRB FBP, Helical FDK, Orientation, Axial -1)
+# ---------------------------------------------------------------------------
+
+
+def _analytic_water_cylinder_curved_sinogram(
+    *,
+    angles_count: int,
+    nu: int,
+    nv: int,
+    sod: float,
+    sdd: float,
+    alpha: np.ndarray,
+    w_coords: np.ndarray,
+    radius_mm: float = 160.0,
+    mu_water: float = 0.0192,
+) -> np.ndarray:
+    """Exact 3D helical cone-beam line integrals of a z-invariant uniform water cylinder."""
+    d_perp = sod * np.sin(alpha.astype(np.float64))
+    chord_2d = 2.0 * mu_water * np.sqrt(np.maximum(radius_mm ** 2 - d_perp ** 2, 0.0))
+    oblique = np.sqrt(sdd ** 2 + w_coords.astype(np.float64) ** 2) / sdd
+    # Layout (angles, nv, nu) matches standard KatNet/FDK sinogram shape;
+    # rebinning expects (angles, nu, nv), so callers transpose if needed.
+    frame = (oblique[:, None] * chord_2d[None, :]).astype(np.float32)
+    return np.broadcast_to(frame[None, :, :], (angles_count, nv, nu)).copy()
+
+
+def test_curved_cb_ssrb_fbp_water_cylinder_native_zero_hu_and_no_radial_distortion(monkeypatch):
+    sod, sdd = 595.0, 1085.6
+    mu_water, r_cyl = 0.0192, 160.0
+    angles_per_2pi, turns = 360, 3
+    angles_count = angles_per_2pi * turns
+    nu, nv = 361, 48
+    alpha = np.linspace(-math.radians(24.0), math.radians(24.0), nu, dtype=np.float32)
+    du = float(alpha[1] - alpha[0])
+    dv = 1.5
+    w_coords = ((np.arange(nv, dtype=np.float32) - (nv - 1) / 2.0) * dv).astype(np.float32)
+    pitch = 32.0
+    z_pos = (np.arange(angles_count, dtype=np.float32) / angles_per_2pi) * pitch
+    z_target = np.array([48.0], dtype=np.float32)  # exact middle of 3-turn helix
+
+    sino_vru = _analytic_water_cylinder_curved_sinogram(
+        angles_count=angles_count, nu=nu, nv=nv, sod=sod, sdd=sdd,
+        alpha=alpha, w_coords=w_coords, radius_mm=r_cyl, mu_water=mu_water,
+    )
+    # rebin_helical_to_fan_beam_torch takes (angles, nu, nv)
+    sino_vur = np.transpose(sino_vru, (0, 2, 1)).copy()
+    rebinned = rebin_helical_to_fan_beam_torch(
+        proj_helic=sino_vur,
+        angles_count=angles_count,
+        angles_per_2pi=angles_per_2pi,
+        nu=nu,
+        nv=nv,
+        dsd=sdd,
+        dso=sod,
+        du=du,
+        dv=dv,
+        dv_rebinned=1.0,
+        pitch=pitch,
+        z_pos=z_pos,
+        z_resampled=z_target,
+        u_coords=alpha,
+        v_coords=w_coords,
+        detector_mode="curve",
+        device="cpu",
+    )
+    filtered = ramp_filter_curved_sinogram(
+        rebinned,
+        du,
+        filter_name="ram-lak",
+        fan_angles=alpha,
+        z_chunk_size=1,
+    )
+    # Evaluate directly at isocenter (0, 0), mid-radius (80, 0), and 0.8*R_cyl (128, 0) & (0, -128)
+    probe_x = np.array([0.0, 80.0, 128.0], dtype=np.float32)
+    probe_y = np.array([-128.0, 0.0], dtype=np.float32)
+    angles_2pi = np.linspace(0.0, 2.0 * math.pi, angles_per_2pi, endpoint=False, dtype=np.float32)
+    recon = curved_fanbeam_backprojection_torch(
+        filtered,
+        angles=angles_2pi,
+        fan_angles=alpha,
+        x_coords=probe_x,
+        y_coords=probe_y,
+        sod=sod,
+        z_chunk_size=1,
+        device="cpu",
+        backprojection_weight="distance_squared",
+    )
+    mu_center = float(recon[0, 1, 0])      # (x=0, y=0)
+    mu_mid = float(recon[0, 1, 1])         # (x=80, y=0)
+    mu_outer_x = float(recon[0, 1, 2])     # (x=128 = 0.8*R, y=0)
+    mu_outer_y = float(recon[0, 0, 0])     # (x=0, y=-128 = -0.8*R)
+
+    for label, val in (
+        ("isocenter", mu_center),
+        ("0.5*R", mu_mid),
+        ("0.8*R_x", mu_outer_x),
+        ("0.8*R_y", mu_outer_y),
+    ):
+        hu = 1000.0 * (val - mu_water) / mu_water
+        assert abs(val - mu_water) / mu_water < 0.01, f"{label}: mu={val:.6f} ({hu:+.2f} HU)"
+        assert abs(hu) < 10.0, f"{label}: native HU={hu:+.2f} exceeds +-10 HU"
+
+    # CLI default must enable cosine_preweight and expose --no-cosine-preweight
+    monkeypatch.setattr("sys.argv", ["prog", "--proj-folder", "p", "--img-folder", "i"])
+    assert parse_curved_fbp_args().cosine_preweight is True
+    monkeypatch.setattr("sys.argv", ["prog", "--proj-folder", "p", "--img-folder", "i", "--no-cosine-preweight"])
+    assert parse_curved_fbp_args().cosine_preweight is False
+
+
+def test_helical_fdk_water_cylinder_native_zero_hu_and_even_turn_window():
+    sod, sdd = 595.0, 1085.6
+    mu_water, r_cyl = 0.0192, 160.0
+    views_per_turn, turns = 360, 3  # even views_per_turn exercises exact 360-view sliding window
+    total_views = views_per_turn * turns
+    # nv = 64, dv = 1.5 -> w_max = 47.25 mm > 0.5*pitch*sdd/(sod - 0.8*r_cyl) = 37.2 mm
+    nu, nv = 361, 64
+    alpha = np.linspace(-math.radians(24.0), math.radians(24.0), nu, dtype=np.float32)
+    dv = 1.5
+    w_coords = ((np.arange(nv, dtype=np.float32) - (nv - 1) / 2.0) * dv).astype(np.float32)
+    delta_s = float(2.0 * math.pi / views_per_turn)
+    pitch = 32.0
+    source_pos = (np.arange(total_views, dtype=np.float32) * delta_s)
+    gantry_movements = (np.arange(total_views, dtype=np.float32) / views_per_turn) * pitch
+
+    sino = _analytic_water_cylinder_curved_sinogram(
+        angles_count=total_views, nu=nu, nv=nv, sod=sod, sdd=sdd,
+        alpha=alpha, w_coords=w_coords, radius_mm=r_cyl, mu_water=mu_water,
+    )
+    geom = SimpleNamespace(
+        detector_mode="curve",
+        detector_rows=nv,
+        detector_cols=nu,
+        col_coords=alpha,
+        row_coords=w_coords,
+        sod=sod,
+        sdd=sdd,
+        lambda_0=0.0,
+        delta_s=delta_s,
+        projections_per_2pi=views_per_turn,
+        source_pos=source_pos,
+        gantry_begin_z=0.0,
+        gantry_movements=gantry_movements,
+        x_coord=np.array([0.0, 80.0, 128.0], dtype=np.float32),
+        y_coord=np.array([-128.0, 0.0], dtype=np.float32),
+        z_coord=np.array([48.0], dtype=np.float32),
+    )
+    filtered_cpu, u_flat, v_flat = filter_all_projections(
+        sino, geom, device=torch.device("cpu"), dtype=torch.float32,
+        filter_name="ram-lak", view_chunk_size=128,
+    )
+    recon = backproject_helical_fdk(
+        filtered_cpu, u_flat, v_flat, geom,
+        device=torch.device("cpu"), dtype=torch.float32,
+        z_chunk_size=1, view_chunk_size=128,
+    ).numpy()
+    for label, val in (
+        ("isocenter", float(recon[0, 1, 0])),
+        ("0.5*R", float(recon[0, 1, 1])),
+        ("0.8*R_x", float(recon[0, 1, 2])),
+        ("0.8*R_y", float(recon[0, 0, 0])),
+    ):
+        hu = 1000.0 * (val - mu_water) / mu_water
+        assert abs(val - mu_water) / mu_water < 0.01, f"Helical FDK {label}: mu={val:.6f} ({hu:+.2f} HU)"
+        assert abs(hu) < 10.0, f"Helical FDK {label}: native HU={hu:+.2f} exceeds +-10 HU"
+
+    # Also verify circular (pitch = 0, single 360-view turn) does not clip half the turn!
+    geom_circ = SimpleNamespace(**vars(geom))
+    geom_circ.source_pos = source_pos[:views_per_turn]
+    geom_circ.gantry_movements = np.zeros(views_per_turn, dtype=np.float32)
+    geom_circ.z_coord = np.array([0.0], dtype=np.float32)
+    recon_circ = backproject_helical_fdk(
+        filtered_cpu[:views_per_turn], u_flat, v_flat, geom_circ,
+        device=torch.device("cpu"), dtype=torch.float32,
+        z_chunk_size=1, view_chunk_size=128,
+    ).numpy()
+    mu_circ = float(recon_circ[0, 1, 0])
+    assert abs(mu_circ - mu_water) / mu_water < 0.01, f"Circular FDK isocenter mu={mu_circ:.6f}"
+
+
+@pytest.mark.parametrize("manufacturer, model", [
+    ("SIEMENS", "Somatom Definition Flash"),
+    ("GE", "Discovery CT750 HD"),
+])
+@pytest.mark.parametrize("patient_position", ["FFS", "HFS"])
+@pytest.mark.parametrize("dz_d_per_turn", [+34.435, -34.435])  # P > 0 (foot-to-head) vs P < 0 (head-to-foot)
+@pytest.mark.parametrize("slice_dz", [-1.5, +1.5])  # Sup->Inf vs reversed Inf->Sup slice export
+def test_orientation_and_slice_order_decoupled_from_pitch_sign(
+    tmp_path,
+    manufacturer: str,
+    model: str,
+    patient_position: str,
+    dz_d_per_turn: float,
+    slice_dz: float,
+):
+    rotview = 36
+    n_views = 73
+    step_phi = -2.0 * math.pi / rotview  # CW gantry -> pitch has same sign as dz_d_per_turn
+    phis = np.remainder(0.4 + np.arange(n_views, dtype=np.float64) * step_phi, 2.0 * math.pi)
+    z_d = 100.0 + (np.arange(n_views, dtype=np.float64) / rotview) * dz_d_per_turn
+    headers = [
+        _make_ctpd_header(manufacturer=manufacturer, rotview=rotview, phi=float(p), z_d=float(z))
+        for p, z in zip(phis, z_d)
+    ]
+    proj_parser = extract_dicom_datahead_to_proj_parser(headers, verbose=False)
+
+    img_dir = tmp_path / f"{manufacturer}_{patient_position}_{dz_d_per_turn:+.0f}_{slice_dz:+.1f}"
+    img_dir.mkdir()
+    _write_ct_image_slices(img_dir, patient_position=patient_position, ipp0=(-180.0, -180.0, 200.0), dz=slice_dz, n_slices=5)
+    img_parser = read_dicom_img_geometry(0, 5, str(img_dir))
+    img_parser.Manufacturer = manufacturer
+    img_parser.ManufacturerModelName = model
+
+    geom = build_geometry_dict(
+        proj_parser,
+        img_parser,
+        if_reverse_projection_order=False,
+        calibration=GeometryCalibration(0.0, 0.0, 0.0, 0.0, 0.0),
+    )
+
+    if manufacturer == "SIEMENS":
+        expected_sz = -1.0 if patient_position == "FFS" else +1.0
+        expected_flip_x = (patient_position == "HFS")
+    else:
+        expected_sz = +1.0
+        expected_flip_x = False
+
+    expected_world_dz = -expected_sz * slice_dz
+    assert geom["flip_x_direction"] is expected_flip_x
+    assert float(geom["phantom_voxel_size_z"]) == pytest.approx(expected_world_dz, abs=1e-5)
+    assert geom["flip_z_direction"] is (expected_world_dz < 0.0)
+    # Consecutive slices in z_coord must step by exact expected_world_dz regardless of sign(P)!
+    np.testing.assert_allclose(np.diff(geom["z_coord"]), expected_world_dz, atol=1e-4)
+
+    # Reversed ImageOrientationPatient row cosine [-1, 0, 0, 0, 1, 0] must toggle flip_x_direction via XOR
+    img_dir_revx = tmp_path / f"revx_{manufacturer}_{patient_position}_{dz_d_per_turn:+.0f}_{slice_dz:+.1f}"
+    img_dir_revx.mkdir()
+    _write_ct_image_slices(
+        img_dir_revx,
+        patient_position=patient_position,
+        iop=[-1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        ipp0=(+180.0, -180.0, 200.0),
+        dz=slice_dz,
+        n_slices=5,
+    )
+    img_revx = read_dicom_img_geometry(0, 5, str(img_dir_revx))
+    img_revx.Manufacturer = manufacturer
+    img_revx.ManufacturerModelName = model
+    geom_revx = build_geometry_dict(
+        proj_parser,
+        img_revx,
+        if_reverse_projection_order=False,
+        calibration=GeometryCalibration(0.0, 0.0, 0.0, 0.0, 0.0),
+    )
+    assert geom_revx["flip_x_direction"] is (not expected_flip_x)
+
+
+def test_axial_grid_zero_offset_exact_alignment_and_mayo_calibration_invariance(tmp_path):
+    # 1. Neutral calibration and generic default card must use exact (0, 0, 0) index offsets
+    assert (NEUTRAL_CALIBRATION.x_index_offset, NEUTRAL_CALIBRATION.y_index_offset, NEUTRAL_CALIBRATION.z_index_offset) == (0.0, 0.0, 0.0)
+    default_cal = select_scanner_card("GENERIC", "Unknown").load_calibration()
+    assert (default_cal.x_index_offset, default_cal.y_index_offset, default_cal.z_index_offset) == (0.0, 0.0, 0.0)
+
+    # 2. Verify delta_z = 0 aligns slice 0 with z_ipp[0] AND slice N-1 with z_ipp[-1]
+    #    for both reverse_projection_order in {False, True} and both slice_dz in {-1.5, +1.5}!
+    rotview, n_views = 36, 73
+    phis = np.remainder(0.5 - np.arange(n_views, dtype=np.float64) * (2.0 * math.pi / rotview), 2.0 * math.pi)
+    z_d = 150.0 + (np.arange(n_views, dtype=np.float64) / rotview) * 30.0
+    proj_generic = extract_dicom_datahead_to_proj_parser(
+        [_make_ctpd_header(manufacturer="GENERIC", rotview=rotview, phi=float(p), z_d=float(z)) for p, z in zip(phis, z_d)],
+        verbose=False,
+    )
+    for slice_dz in (-1.5, +1.5):
+        img_dir = tmp_path / f"align_{slice_dz:+.1f}"
+        img_dir.mkdir()
+        n_slices = 6
+        z0_lps = 180.0
+        _write_ct_image_slices(img_dir, patient_position="FFS", ipp0=(-150.0, -150.0, z0_lps), dz=slice_dz, n_slices=n_slices)
+        img_parser = read_dicom_img_geometry(0, n_slices, str(img_dir))
+        z_lps = z0_lps + np.arange(n_slices, dtype=np.float64) * slice_dz
+        for rev in (False, True):
+            geom = build_geometry_dict(
+                proj_generic,
+                img_parser,
+                if_reverse_projection_order=rev,
+                calibration=GeometryCalibration(0.0, 0.0, 0.0, 0.0, 0.0),
+            )
+            z_src_ref = float(z_d[-1] if rev else z_d[0])
+            expected_z_world = float(geom["gantry_begin_z"]) + (z_src_ref - z_lps)
+            np.testing.assert_allclose(geom["z_coord"], expected_z_world, atol=1e-4)
+
+    # 3. Verify EXACT 0.000000 mm physical coordinate invariance on all 3 Mayo archetypes
+    #    comparing new code + shifted CSVs against pre-fix formula + pre-fix CSV offsets!
+    archetypes = [
+        # (name, manufacturer, model, patient_pos, dz_d_per_turn, slice_dz, legacy_z_offset, expected_new_z_offset)
+        ("GE_C001", "GE", "Discovery CT750 HD", "FFS", -39.454, -1.25, 1.23, -0.77),
+        ("Siemens_C002", "SIEMENS", "Somatom Definition Flash", "FFS", +34.435, -1.50, 1.70, -0.30),
+        ("Siemens_C095", "SIEMENS", "Somatom Definition Flash", "HFS", -34.435, -1.50, 1.70, -0.30),
+    ]
+    for name, mfr, model, ppos, dz_d_turn, slice_dz, legacy_z_off, new_z_off in archetypes:
+        card = select_scanner_card(mfr, model)
+        cal = card.load_calibration()
+        assert cal.z_index_offset == pytest.approx(new_z_off, abs=1e-9), name
+
+        z_d_case = 120.0 + (np.arange(n_views, dtype=np.float64) / rotview) * dz_d_turn
+        proj_case = extract_dicom_datahead_to_proj_parser(
+            [_make_ctpd_header(manufacturer=mfr, rotview=rotview, phi=float(p), z_d=float(z)) for p, z in zip(phis, z_d_case)],
+            verbose=False,
+        )
+        img_dir = tmp_path / name
+        img_dir.mkdir()
+        n_slices = 8
+        z0_lps = 210.0
+        _write_ct_image_slices(img_dir, patient_position=ppos, ipp0=(-180.0, -180.0, z0_lps), dz=slice_dz, n_slices=n_slices)
+        img_case = read_dicom_img_geometry(0, n_slices, str(img_dir))
+        img_case.Manufacturer = mfr
+        img_case.ManufacturerModelName = model
+
+        s_z = -1.0 if (mfr == "SIEMENS" and ppos == "FFS") else +1.0
+        legacy_first_z = s_z * z0_lps
+        legacy_last_z = s_z * (z0_lps + (n_slices - 1) * slice_dz)
+        legacy_dz = abs(slice_dz) if proj_case.pitch < 0 else -abs(slice_dz)
+
+        for rev in (False, True):
+            geom_new = build_geometry_dict(proj_case, img_case, if_reverse_projection_order=rev)
+            if rev:
+                legacy_z_center = (z_d_case[-1] - legacy_last_z) - legacy_dz * (n_slices / 2.0)
+            else:
+                legacy_z_center = (z_d_case[0] - legacy_first_z) + legacy_dz * (n_slices / 2.0 - 1.0)
+            legacy_z_coord = (
+                (np.arange(n_slices, dtype=np.float32) - (n_slices - legacy_z_off) / 2.0) * legacy_dz
+                + legacy_z_center
+                + float(geom_new["gantry_begin_z"])
+            )
+            np.testing.assert_allclose(geom_new["z_coord"], legacy_z_coord, atol=1e-4)

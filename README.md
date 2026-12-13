@@ -131,7 +131,7 @@ Also available as Python functions in [`KatNet/baseline/recon_circular_fdk.py`](
 
 **Bone beam-hardening correction** ([`KatNet/correction/beam_hardening.py`](KatNet/correction/beam_hardening.py)): a two-pass correction for water-precorrected data, after Joseph and Spital (1978). The first pass segments bone and forward-projects it with `diffct`, a 120 kVp spectrum and NIST attenuation lookup table corrects every line integral, and the second pass reconstructs again (WFBP in `python -m KatNet.correction.beam_hardening`). The spectrum is a generic stand-in, so on clinical data the correction is approximate.
 
-**Flying focal spot and HU scale per method.** Only Katsevich, SIRT, CGLS, and PWLS-Huber model the flying focal spot; the other methods treat the scan as one nominal helix. The built-in HU conversion (`hu_factor`) is correct for every method except Helical FDK and Rebin+FBP, which need the [two-ROI HU calibration](#hu-calibration-for-helical-fdk-and-rebinfbp).
+**Flying focal spot and HU scale per method.** Only Katsevich, SIRT, CGLS, and PWLS-Huber model the flying focal spot; the other methods treat the scan as one nominal helix. All methods reconstruct physical linear attenuation ($\mathrm{mm}^{-1}$) directly and use the built-in `hu_factor` conversion natively (an optional post-hoc [two-ROI linear HU calibration](#optional-two-roi-hu-calibration) utility is also provided).
 
 | Method | Flying focal spot | HU |
 | :--- | :--- | :--- |
@@ -139,7 +139,7 @@ Also available as Python functions in [`KatNet/baseline/recon_circular_fdk.py`](
 | KatNet training | nominal helix | built-in |
 | SIRT, CGLS, PWLS-Huber (`diffct`) | each view's source shifted to its focal position (default `--ffs`; `--no-ffs` turns it off) | built-in |
 | Helical WFBP, FS-Hybrid, Parker FDK, bone beam-hardening correction | nominal helix | built-in |
-| Helical FDK, Rebin+FBP | nominal helix | two-ROI calibration |
+| Helical FDK, Rebin+FBP | nominal helix | built-in |
 
 ---
 
@@ -240,9 +240,9 @@ python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020.yaml
 
 Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command; it runs Katsevich, whose built-in HU conversion is correct.
 
-#### HU calibration for Helical FDK and Rebin+FBP
+#### Optional two-ROI HU calibration
 
-The raw values of Helical FDK and Rebin+FBP are not on the Katsevich attenuation scale, so the built-in HU conversion gives wrong values for them. Reconstruct them without it, then map them to HU with a two-ROI linear calibration (`a · x + b`, one ROI in soft tissue and one in air) fitted on separate calibration cases:
+All reconstruction backends (including Helical FDK and Rebin+FBP) now recover physical linear attenuation ($\mathrm{mm}^{-1}$) directly and convert to HU via the header `hu_factor` without extra fitting. If you still want to fit an empirical two-ROI affine adjustment (`a · x + b`, one ROI in soft tissue and one in air) against vendor reference images, use the calibration utility below:
 
 ```bash
 # 1. Raw float TIFF reconstructions (no_hu_calibration: true, save_dicom: false)
