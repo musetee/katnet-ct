@@ -69,7 +69,7 @@ RECON_DEFAULTS: dict[str, Any] = {
     "filter_scale": 1.0, "recon_scale": 1.0,
     "rebinned_sinogram": None, "verbose_rebin": False,
     "save_rebinned_tiff": False, "save_filtered_tiff": False,
-    "cosine_preweight": False, "backprojection_weight": "distance_squared",
+    "cosine_preweight": True, "backprojection_weight": "distance_squared",
     "rebin_filter_z_chunk_size": 16, "rebin_z_batch_size": 32,
     "rebin_angle_batch_size": 32, "fdk_filter_view_chunk_size": 64,
     "fdk_backproject_view_chunk_size": 8, "cf5_col_chunk": 128,

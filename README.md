@@ -44,7 +44,7 @@ KatNet is a PyTorch framework that connects measured helical CT projections, sca
 - **Analytical physics stays analytical.** View differentiation (`CF1`), cosine weighting (`CF2`), κ-line rebinning (`CF3`), Hilbert filtering (`CF4`), backward interpolation (`CF5`), detector weighting (`CF6`), and PI-line backprojection remain exact PyTorch operators with full autograd support.
 - **32 learnable knots, zero neural layers.** A lightweight frequency-domain apodization window in `CF4` (32 knots in the paper) learns vendor-matched sharpness and noise suppression end-to-end, then freezes for deterministic inference.
 - **Analytical and iterative baselines on identical geometry.** Exact Katsevich, Helical FDK, single-slice Rebin+FBP, helical WFBP and its frequency-split hybrid with Katsevich, plus iterative SIRT, multi-GPU CGLS and PWLS-Huber via [diffct](https://github.com/sypsyp97/diffct), and a two-pass bone beam-hardening correction, all share the same scanner cards, detector-center calibration, and output grid.
-- **Scanner cards, geometry calibration & flying focal spot.** Scanner-specific conventions live in small replaceable profiles—cards for public Mayo Clinic GE and Siemens data are built in, and custom cards plug in cleanly. The five geometry offsets of a card are fitted once against vendor images (`KatNet.baseline.calibrate_geometry`). For the Siemens z flying focal spot, Katsevich reconstructs the two focal-spot helices separately (`--ffs two-helix`), and SIRT and CGLS move each view's source to its focal position.
+- **Scanner cards, geometry calibration & flying focal spot.** Scanner-specific conventions live in small replaceable profiles—cards for public Mayo Clinic GE and Siemens data are built in, and custom cards plug in cleanly. The five geometry offsets of a card are fitted once against vendor images (`KatNet.baseline.calibrate_geometry`). For the Siemens z flying focal spot, Katsevich reconstructs the two focal-spot helices separately (`--ffs two-helix`), and SIRT, CGLS, and PWLS-Huber move each view's source to its focal position.
 
 ---
 
@@ -131,15 +131,15 @@ Also available as Python functions in [`KatNet/baseline/recon_circular_fdk.py`](
 
 **Bone beam-hardening correction** ([`KatNet/correction/beam_hardening.py`](KatNet/correction/beam_hardening.py)): a two-pass correction for water-precorrected data, after Joseph and Spital (1978). The first pass segments bone and forward-projects it with `diffct`, a 120 kVp spectrum and NIST attenuation lookup table corrects every line integral, and the second pass reconstructs again (WFBP in `python -m KatNet.correction.beam_hardening`). The spectrum is a generic stand-in, so on clinical data the correction is approximate.
 
-**Flying focal spot and HU scale per method.** Only Katsevich, SIRT and CGLS model the flying focal spot; the other methods treat the scan as one nominal helix. The built-in HU conversion (`hu_factor`) is correct for every method except Helical FDK and Rebin+FBP, which need the [two-ROI HU calibration](#hu-calibration-for-helical-fdk-and-rebinfbp).
+**Flying focal spot and HU scale per method.** Only Katsevich, SIRT, CGLS, and PWLS-Huber model the flying focal spot; the other methods treat the scan as one nominal helix. All methods reconstruct physical linear attenuation ($\mathrm{mm}^{-1}$) directly and use the built-in `hu_factor` conversion natively (an optional post-hoc [two-ROI linear HU calibration](#optional-two-roi-hu-calibration) utility is also provided).
 
 | Method | Flying focal spot | HU |
 | :--- | :--- | :--- |
 | Katsevich (`recon_kat`, `recon_batch`) | `--ffs nominal` (default) or `--ffs two-helix`; controls `split`, `split-smoothed` | built-in |
 | KatNet training | nominal helix | built-in |
-| SIRT, CGLS (`diffct`) | each view's source shifted to its focal position (default; `--no-ffs` turns it off) | built-in |
-| Helical WFBP, FS-Hybrid, PWLS-Huber, Parker FDK, bone beam-hardening correction | nominal helix | built-in |
-| Helical FDK, Rebin+FBP | nominal helix | two-ROI calibration |
+| SIRT, CGLS, PWLS-Huber (`diffct`) | each view's source shifted to its focal position (default `--ffs`; `--no-ffs` turns it off) | built-in |
+| Helical WFBP, FS-Hybrid, Parker FDK, bone beam-hardening correction | nominal helix | built-in |
+| Helical FDK, Rebin+FBP | nominal helix | built-in |
 
 ---
 
@@ -240,9 +240,9 @@ python -m KatNet.baseline.recon_batch --config configs/recon_mayo_2020.yaml
 
 Edit the folder paths in [`configs/recon_mayo_2020.yaml`](configs/recon_mayo_2020.yaml) before running the batch command; it runs Katsevich, whose built-in HU conversion is correct.
 
-#### HU calibration for Helical FDK and Rebin+FBP
+#### Optional two-ROI HU calibration
 
-The raw values of Helical FDK and Rebin+FBP are not on the Katsevich attenuation scale, so the built-in HU conversion gives wrong values for them. Reconstruct them without it, then map them to HU with a two-ROI linear calibration (`a · x + b`, one ROI in soft tissue and one in air) fitted on separate calibration cases:
+All reconstruction backends (including Helical FDK and Rebin+FBP) now recover physical linear attenuation ($\mathrm{mm}^{-1}$) directly and convert to HU via the header `hu_factor` without extra fitting. If you still want to fit an empirical two-ROI affine adjustment (`a · x + b`, one ROI in soft tissue and one in air) against vendor reference images, use the calibration utility below:
 
 ```bash
 # 1. Raw float TIFF reconstructions (no_hu_calibration: true, save_dicom: false)

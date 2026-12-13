@@ -67,8 +67,10 @@ def test_huber_prior_lowers_noise_and_objective_decreases(operator):
 
 def test_cli_defaults():
     args = build_parser().parse_args(["--proj-folder", "p"])
-    assert (args.iterations, args.beta_rel, args.beta, args.weighting, args.warm_start) == (
-        25, 1e-3, None, "transmission", "wfbp")
+    assert (args.iterations, args.beta_rel, args.beta, args.weighting, args.warm_start, args.no_ffs) == (
+        25, 1e-3, None, "transmission", "wfbp", False)
+    assert not build_parser().parse_args(["--proj-folder", "p", "--ffs"]).no_ffs
+    assert build_parser().parse_args(["--proj-folder", "p", "--no-ffs"]).no_ffs
 
 
 def test_signed_span_keeps_descending_axes():

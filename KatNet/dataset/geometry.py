@@ -82,16 +82,21 @@ def build_geometry_dict(proj_parser, img_parser, if_reverse_projection_order: bo
     projections_per_2pi = int(abs(proj_parser.rotview))
     projection_downsample_factor = int(getattr(proj_parser, "projection_downsample_factor", 1))
 
+    raw_angles = np.asarray(proj_parser.angles, dtype=np.float64)
+    raw_z = np.asarray(proj_parser.z_positions, dtype=np.float64)
     if if_reverse_projection_order:
-        lambda_0 = np.remainder(float(proj_parser.angles[-1] - 0.5 * np.pi), 2 * np.pi)
-        delta_s = 2 * np.pi / projections_per_2pi
-        scanner_z_positions = - proj_parser.z_positions[::-1]
-        scanner_angles = proj_parser.angles[::-1]
+        lambda_0 = np.remainder(float(raw_angles[-1] - 0.5 * np.pi), 2 * np.pi)
+        scanner_z_positions = -raw_z[::-1]
+        scanner_angles = raw_angles[::-1]
     else:
-        lambda_0 = np.remainder(float(proj_parser.angles[0] - 0.5 * np.pi), 2 * np.pi)
-        delta_s = - 2 * np.pi / projections_per_2pi
-        scanner_z_positions = - proj_parser.z_positions
-        scanner_angles = proj_parser.angles
+        lambda_0 = np.remainder(float(raw_angles[0] - 0.5 * np.pi), 2 * np.pi)
+        scanner_z_positions = -raw_z
+        scanner_angles = raw_angles
+    if angles_count > 1 and float(scanner_angles[-1] - scanner_angles[0]) != 0.0:
+        step_sign = 1.0 if float(scanner_angles[-1] - scanner_angles[0]) > 0.0 else -1.0
+    else:
+        step_sign = 1.0 if if_reverse_projection_order else -1.0
+    delta_s = step_sign * (2 * np.pi / projections_per_2pi)
     scanner_z_positions = scanner_z_positions - scanner_z_positions[0]
     scanner_angles = scanner_angles - scanner_angles[0]
 

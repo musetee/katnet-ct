@@ -65,6 +65,11 @@ def plot_gray_image_2d(
 class ImageDicomParser:
         Image_Position_Patient: np.ndarray
         Image_Orientation_Patient: np.ndarray
+        Patient_Position: str | None
+        patient_position: str | None
+        row_direction_cosines: np.ndarray
+        col_direction_cosines: np.ndarray
+        slice_normal_cosines: np.ndarray
         Pixel_Spacing: np.ndarray
         Slice_Thickness: float
         Z_Pixel_Spacing: float
@@ -188,7 +193,53 @@ def extract_dicom_datahead_to_img_parser(data_headers: list[pydicom.dataset.Data
     Z_Pixel_Spacing = _validate_uniform_monotonic_z_positions(
         Image_Position_Patient
     )
-    Image_Orientation_Patient = data_headers[0][0x00200037].value  # ImageOrientationPatient
+    raw_patient_pos = data_headers[0][0x00185100].value if 0x00185100 in data_headers[0] else None
+    Patient_Position = (
+        str(raw_patient_pos).strip().upper()
+        if raw_patient_pos is not None and str(raw_patient_pos).strip()
+        else None
+    )
+    raw_iop = (
+        data_headers[0][0x00200037].value
+        if 0x00200037 in data_headers[0]
+        else [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    )
+    try:
+        Image_Orientation_Patient = np.asarray([float(v) for v in raw_iop], dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"ImageOrientationPatient (0020,0037) must contain 6 numeric direction cosines, got {raw_iop!r}"
+        ) from exc
+    if Image_Orientation_Patient.shape != (6,) or not np.all(np.isfinite(Image_Orientation_Patient)):
+        raise ValueError(
+            f"ImageOrientationPatient (0020,0037) must contain 6 finite direction cosines, got {raw_iop!r}"
+        )
+    row_direction_cosines = Image_Orientation_Patient[:3].copy()
+    col_direction_cosines = Image_Orientation_Patient[3:6].copy()
+    row_norm = float(np.linalg.norm(row_direction_cosines))
+    col_norm = float(np.linalg.norm(col_direction_cosines))
+    if not (
+        np.isclose(row_norm, 1.0, atol=1e-2)
+        and np.isclose(col_norm, 1.0, atol=1e-2)
+        and abs(float(np.dot(row_direction_cosines, col_direction_cosines))) <= 1e-2
+    ):
+        raise ValueError(
+            "ImageOrientationPatient row and column direction cosines must be orthonormal, "
+            f"got {Image_Orientation_Patient.tolist()}"
+        )
+    row_direction_cosines /= row_norm
+    col_direction_cosines /= col_norm
+    slice_normal_cosines = np.cross(row_direction_cosines, col_direction_cosines)
+    if not (
+        np.allclose(np.abs(row_direction_cosines), [1.0, 0.0, 0.0], atol=1e-3)
+        and np.allclose(np.abs(col_direction_cosines), [0.0, 1.0, 0.0], atol=1e-3)
+    ):
+        logger.warning(
+            "Oblique or non-axial ImageOrientationPatient %s (PatientPosition=%s); "
+            "scanner-card grid placement assumes axis-aligned axial slices.",
+            Image_Orientation_Patient.tolist(),
+            Patient_Position,
+        )
     Pixel_Spacing = data_headers[0][0x00280030].value  # PixelSpacing
     Slice_Thickness = data_headers[0][0x00180050].value  # SliceThickness
     Smallest_Image_Pixel_Value = data_headers[0][0x00280106].value  # SmallestImagePixelValue
@@ -226,6 +277,7 @@ def extract_dicom_datahead_to_img_parser(data_headers: list[pydicom.dataset.Data
     logger.debug("Reconstruction Columns: %s", recon_cols)
     logger.debug("Image Position (Patient) 0: %s", Image_Position_Patient[0])
     logger.debug("Image Position (Patient) -1: %s", Image_Position_Patient[-1])
+    logger.debug("Patient Position: %s", Patient_Position)
     logger.debug("Image Orientation (Patient): %s", Image_Orientation_Patient)
     logger.debug("Table Height: %s", Table_Height)
     logger.debug("Pixel Spacing: %s", Pixel_Spacing)
@@ -248,37 +300,43 @@ def extract_dicom_datahead_to_img_parser(data_headers: list[pydicom.dataset.Data
     logger.debug("Revolution Time: %s", revolution_time)
     logger.debug("Exposure Time: %s", exposure_time)
     logger.debug("============================================")
-    ImageDicomParser.Manufacturer = Manufacturer
-    ImageDicomParser.ManufacturerModelName = ManufacturerModelName
-    ImageDicomParser.Image_Position_Patient = Image_Position_Patient
-    ImageDicomParser.Image_Orientation_Patient = Image_Orientation_Patient
-    ImageDicomParser.Pixel_Spacing = Pixel_Spacing
-    ImageDicomParser.Slice_Thickness = Slice_Thickness
-    ImageDicomParser.Z_Pixel_Spacing = Z_Pixel_Spacing
-    ImageDicomParser.Smallest_Image_Pixel_Value = Smallest_Image_Pixel_Value
-    ImageDicomParser.Largest_Image_Pixel_Value = Largest_Image_Pixel_Value
-    ImageDicomParser.Window_Center = Window_Center
-    ImageDicomParser.Window_Width = Window_Width
-    ImageDicomParser.Rescale_Intercept = Rescale_Intercept
-    ImageDicomParser.Rescale_Slope = Rescale_Slope
-    ImageDicomParser.Reconstruction_Target_Center = Reconstruction_Target_Center
-    ImageDicomParser.Table_Height = Table_Height
-    ImageDicomParser.recon_slices = recon_slices
-    ImageDicomParser.recon_rows = recon_rows
-    ImageDicomParser.recon_cols = recon_cols
-    ImageDicomParser.pitch_factor_read_from_img_parser = pitch_factor_read_from_img_parser
-    ImageDicomParser.kernel = kernel
-    ImageDicomParser.table_feed_per_rotation = table_feed_per_rotation
-    ImageDicomParser.ctdivol = ctdivol
-    ImageDicomParser.kVp = kVp
-    ImageDicomParser.manufacturer_model_name = manufacturer_model_name
-    ImageDicomParser.xray_tube_current = xray_tube_current
-    ImageDicomParser.rotation_direction = rotation_direction
-    ImageDicomParser.revolution_time = revolution_time
-    ImageDicomParser.reconstruction_diameter = reconstruction_diameter
-    ImageDicomParser.exposure_time = exposure_time
-    
-    return ImageDicomParser
+    parser = ImageDicomParser()
+    parser.Manufacturer = Manufacturer
+    parser.ManufacturerModelName = ManufacturerModelName
+    parser.Image_Position_Patient = Image_Position_Patient
+    parser.Image_Orientation_Patient = Image_Orientation_Patient
+    parser.Patient_Position = Patient_Position
+    parser.patient_position = Patient_Position
+    parser.row_direction_cosines = row_direction_cosines
+    parser.col_direction_cosines = col_direction_cosines
+    parser.slice_normal_cosines = slice_normal_cosines
+    parser.Pixel_Spacing = Pixel_Spacing
+    parser.Slice_Thickness = Slice_Thickness
+    parser.Z_Pixel_Spacing = Z_Pixel_Spacing
+    parser.Smallest_Image_Pixel_Value = Smallest_Image_Pixel_Value
+    parser.Largest_Image_Pixel_Value = Largest_Image_Pixel_Value
+    parser.Window_Center = Window_Center
+    parser.Window_Width = Window_Width
+    parser.Rescale_Intercept = Rescale_Intercept
+    parser.Rescale_Slope = Rescale_Slope
+    parser.Reconstruction_Target_Center = Reconstruction_Target_Center
+    parser.Table_Height = Table_Height
+    parser.recon_slices = recon_slices
+    parser.recon_rows = recon_rows
+    parser.recon_cols = recon_cols
+    parser.pitch_factor_read_from_img_parser = pitch_factor_read_from_img_parser
+    parser.kernel = kernel
+    parser.table_feed_per_rotation = table_feed_per_rotation
+    parser.ctdivol = ctdivol
+    parser.kVp = kVp
+    parser.manufacturer_model_name = manufacturer_model_name
+    parser.xray_tube_current = xray_tube_current
+    parser.rotation_direction = rotation_direction
+    parser.revolution_time = revolution_time
+    parser.reconstruction_diameter = reconstruction_diameter
+    parser.exposure_time = exposure_time
+
+    return parser
 
 def read_dicom_img(idx_proj_start, idx_proj_stop, path_dicom):
     indices = slice(idx_proj_start, idx_proj_stop)
