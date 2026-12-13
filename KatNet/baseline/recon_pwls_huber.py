@@ -292,6 +292,41 @@ def _signed_span(coords: np.ndarray) -> float:
     return span if abs(span) > 1e-6 else math.copysign(1e-6, span)
 
 
+def _warm_start_on_solver_grid(
+    x0_target_grid: np.ndarray,
+    z_orig: np.ndarray,
+    y_orig: np.ndarray,
+    x_orig: np.ndarray,
+    grid_shape: tuple[int, int, int],
+    grid_center: tuple[float, float, float],
+    grid_step: float,
+    device: Any,
+):
+    """Resample a target-grid warm start (z, y, x) onto the larger padded solver grid.
+
+    Solver voxels outside the target FOV are set to zero (``padding_mode="zeros"``).
+    ``border`` padding would smear the reconstruction edge ring (body/table at a small
+    clinical FOV) over the whole padding, injecting spurious attenuation mass that the
+    transmission-weighted PWLS iterations cannot remove.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    Dz, Hy, Wx = map(int, grid_shape)
+    cx, cy, cz = (float(c) for c in grid_center)
+    z_s = cz + grid_step * (np.arange(Dz, dtype=np.float64) - 0.5 * (Dz - 1))
+    y_s = cy + grid_step * (np.arange(Hy, dtype=np.float64) - 0.5 * (Hy - 1))
+    x_s = cx + grid_step * (np.arange(Wx, dtype=np.float64) - 0.5 * (Wx - 1))
+    z_o, y_o, x_o = (np.asarray(c, dtype=np.float64) for c in (z_orig, y_orig, x_orig))
+    zt = torch.as_tensor(2.0 * (z_s - z_o[0]) / _signed_span(z_o) - 1.0, device=device, dtype=torch.float32)
+    yt = torch.as_tensor(2.0 * (y_s - y_o[0]) / _signed_span(y_o) - 1.0, device=device, dtype=torch.float32)
+    xt = torch.as_tensor(2.0 * (x_s - x_o[0]) / _signed_span(x_o) - 1.0, device=device, dtype=torch.float32)
+    zz, yy, xx = torch.meshgrid(zt, yt, xt, indexing="ij")
+    sg = torch.stack([xx, yy, zz], dim=-1)[None]
+    x0_t = torch.as_tensor(np.asarray(x0_target_grid), device=device, dtype=torch.float32)[None, None]
+    return F.grid_sample(x0_t, sg, mode="bilinear", padding_mode="zeros", align_corners=True)[0, 0].contiguous()
+
+
 def reconstruct_pwls_huber_diffct(
     sinogram: np.ndarray,
     geometry: SimpleNamespace,
@@ -482,23 +517,11 @@ def reconstruct_pwls_huber_diffct(
 
         mu = torch.zeros(tuple(grid.shape), device=dev, dtype=torch.float32)
         if x0_target_grid is not None:
-            # Optional warm-start resampled onto solver grid
-            dz_s = float(grid.step)
-            cz, cy, cx = float(grid.center[2]), float(grid.center[1]), float(grid.center[0])
-            Dz, Hy, Wx = map(int, grid.shape)
-            z_s = cz + dz_s * (np.arange(Dz, dtype=np.float64) - 0.5 * (Dz - 1))
-            y_s = cy + dz_s * (np.arange(Hy, dtype=np.float64) - 0.5 * (Hy - 1))
-            x_s = cx + dz_s * (np.arange(Wx, dtype=np.float64) - 0.5 * (Wx - 1))
-            y_orig = np.asarray(geometry.y_coord, dtype=np.float64)
-            x_orig = np.asarray(geometry.x_coord, dtype=np.float64)
-            zt = torch.as_tensor(2.0 * (z_s - z_orig[0]) / _signed_span(z_orig) - 1.0, device=dev, dtype=torch.float32)
-            yt = torch.as_tensor(2.0 * (y_s - y_orig[0]) / _signed_span(y_orig) - 1.0, device=dev, dtype=torch.float32)
-            xt = torch.as_tensor(2.0 * (x_s - x_orig[0]) / _signed_span(x_orig) - 1.0, device=dev, dtype=torch.float32)
-            zz, yy, xx = torch.meshgrid(zt, yt, xt, indexing="ij")
-            sg = torch.stack([xx, yy, zz], dim=-1)[None]
-            x0_t = torch.as_tensor(x0_target_grid, device=dev, dtype=torch.float32)[None, None]
-            mu = F.grid_sample(x0_t, sg, mode="bilinear", padding_mode="border", align_corners=True)[0, 0].contiguous()
-            del sg, x0_t
+            # Optional warm-start resampled onto solver grid (zero outside the target FOV)
+            mu = _warm_start_on_solver_grid(
+                x0_target_grid, z_orig, geometry.y_coord, geometry.x_coord,
+                tuple(map(int, grid.shape)), tuple(map(float, grid.center)), float(grid.step), dev,
+            )
 
         r = (_fwd(mu) - g_cr) if x0_target_grid is not None else (-g_cr.clone())
 
