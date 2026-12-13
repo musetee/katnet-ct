@@ -78,3 +78,47 @@ def test_signed_span_keeps_descending_axes():
     assert _signed_span(np.array([500.0, 41.0])) == -459.0
     assert _signed_span(np.array([1.0, 3.0])) == 2.0
     assert _signed_span(np.array([2.0])) == 1e-6
+
+
+def test_warm_start_padding_is_zero_outside_target_fov():
+    """Regression: the warm start must not smear the FOV edge ring into the padded solver grid."""
+    torch = pytest.importorskip("torch")
+    from KatNet.baseline.recon_pwls_huber import _warm_start_on_solver_grid
+
+    step = 1.0
+    z_t = np.arange(4, dtype=np.float64)          # target 4 x 6 x 6 voxels at 1 mm
+    y_t = np.arange(6, dtype=np.float64) - 2.5
+    x_t = np.arange(6, dtype=np.float64) - 2.5
+    rng = np.random.default_rng(0)
+    x0 = (0.01 + 0.02 * rng.random((4, 6, 6))).astype(np.float32)  # non-zero everywhere, incl. border
+    x0[:, 0, :] = x0[:, -1, :] = x0[:, :, 0] = x0[:, :, -1] = 0.04  # bright edge ring
+
+    # Solver grid: same voxel lattice, padded by 3 voxels on every side
+    shape = (4 + 6, 6 + 6, 6 + 6)
+    center = (0.0, 0.0, 1.5)  # (x, y, z)
+    mu = _warm_start_on_solver_grid(x0, z_t, y_t, x_t, shape, center, step, "cpu").numpy()
+
+    inner = mu[3:-3, 3:-3, 3:-3]
+    np.testing.assert_allclose(inner, x0, atol=1e-6)  # interior reproduced exactly
+    outer = mu.copy()
+    outer[3:-3, 3:-3, 3:-3] = 0.0
+    # Padding is zero up to float32 grid-coordinate round-off (<= 1e-6 of the edge value one
+    # voxel out, exactly 0 further out); ``border`` padding would put the 0.04 edge ring here.
+    assert np.abs(outer).max() <= 1e-6 * 0.04
+    assert np.count_nonzero(mu[:2]) == np.count_nonzero(mu[-2:]) == 0
+    assert np.count_nonzero(mu[:, :2]) == np.count_nonzero(mu[:, :, -2:]) == 0
+    assert mu.sum() == pytest.approx(float(x0.sum()), rel=1e-5)  # no spurious attenuation mass
+
+
+def test_warm_start_padding_handles_descending_z():
+    pytest.importorskip("torch")
+    from KatNet.baseline.recon_pwls_huber import _warm_start_on_solver_grid
+
+    z_t = np.arange(3, dtype=np.float64)[::-1].copy()  # head-to-foot slice order
+    y_t = x_t = np.arange(4, dtype=np.float64) - 1.5
+    x0 = np.stack([np.full((4, 4), v, np.float32) for v in (0.01, 0.02, 0.03)])
+    mu = _warm_start_on_solver_grid(x0, z_t, y_t, x_t, (5, 6, 6), (0.0, 0.0, 1.0), 1.0, "cpu").numpy()
+    # solver z ascends -1..3 -> target slices reversed in the interior, zero outside
+    np.testing.assert_allclose(mu[1:4, 1:5, 1:5], x0[::-1], atol=1e-6)
+    for sl in (mu[0], mu[4], mu[:, 0], mu[:, :, -1]):
+        assert np.abs(sl).max() <= 1e-6 * 0.03
