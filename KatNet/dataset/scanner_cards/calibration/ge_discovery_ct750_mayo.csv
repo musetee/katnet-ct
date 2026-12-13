@@ -3,4 +3,4 @@ detector_col_offset,-1.5,measured with KatNet.calibration (commit 99d8758)
 detector_row_offset,0,
 x_index_offset,1,
 y_index_offset,1,
-z_index_offset,1.23,"fitted to C001 vendor images with the image-header table feed (KatNet.baseline.calibrate_geometry, 2026-10-22); manual value 1 in ge_discovery_ct750_mayo_legacy_manual_calib.csv"
+z_index_offset,-0.77,"fitted to C001 vendor images with the image-header table feed (KatNet.baseline.calibrate_geometry, 2026-10-22; shifted by -2.0 from legacy 1.23 after fixing the -1 slice off-by-one in z_center so physical z_coord is unchanged); manual value -1 in ge_discovery_ct750_mayo_legacy_manual_calib.csv"

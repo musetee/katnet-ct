@@ -3,4 +3,4 @@ detector_col_offset,0,measured with KatNet.calibration (commit 99d8758)
 detector_row_offset,0,
 x_index_offset,0,
 y_index_offset,0,
-z_index_offset,2,
+z_index_offset,0,shifted by -2 from legacy 2 after fixing the -1 slice off-by-one in z_center

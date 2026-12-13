@@ -344,7 +344,8 @@ def backproject_helical_fdk(
 
     total_views = int(filtered_cpu.shape[0])
     views_per_turn = min(int(geometry.projections_per_2pi), total_views)
-    half_turn = 0.5 * (views_per_turn - 1)
+    half_before = views_per_turn // 2
+    max_window_start = max(0, total_views - views_per_turn)
     delta_angle = abs(float(geometry.delta_s))
     sod = float(geometry.sod)
     sdd = float(geometry.sdd)
@@ -363,11 +364,10 @@ def backproject_helical_fdk(
         z_end = min(z_start + z_chunk_size, z_all.numel())
         z_values = z_all[z_start:z_end]
         nearest = _nearest_source_indices(source_z, z_values)
-        first_view = max(0, int(torch.min(nearest).item() - math.ceil(half_turn)))
-        last_view = min(
-            total_views,
-            int(torch.max(nearest).item() + math.ceil(half_turn) + 1),
-        )
+        window_start = torch.clamp(nearest - half_before, min=0, max=max_window_start)
+        window_end = window_start + views_per_turn
+        first_view = int(torch.min(window_start).item())
+        last_view = int(torch.max(window_end).item())
 
         z_grid = z_values.view(1, -1, 1, 1)
         chunk_reconstruction = torch.zeros(
@@ -443,18 +443,21 @@ def backproject_helical_fdk(
                 align_corners=True,
             ).reshape(view_end - view_start, z_values.numel(), y.numel(), x.numel())
 
-            view_distance = torch.abs(
-                view_indices[:, None].to(dtype) - nearest[None, :].to(dtype)
-            )
-            view_window = (view_distance <= half_turn).view(
+            view_window = (
+                (view_indices[:, None] >= window_start[None, :])
+                & (view_indices[:, None] < window_end[None, :])
+            ).view(
                 view_end - view_start,
                 z_values.numel(),
                 1,
                 1,
             )
+            # Virtual flat detector sits at distance sdd (magnified by sdd / sod
+            # relative to the isocenter plane), so the 360-deg FDK weight carries
+            # 0.5 * sod * sdd / V^2 rather than sdd^2 / V^2.
             contribution = (
                 sampled
-                * (sdd * sdd) / (denominator * denominator)
+                * (0.5 * sod * sdd) / (denominator * denominator)
                 * valid_detector
                 * view_window
             )

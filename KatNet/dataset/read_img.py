@@ -231,12 +231,12 @@ def extract_dicom_datahead_to_img_parser(data_headers: list[pydicom.dataset.Data
     col_direction_cosines /= col_norm
     slice_normal_cosines = np.cross(row_direction_cosines, col_direction_cosines)
     if not (
-        np.allclose(row_direction_cosines, [1.0, 0.0, 0.0], atol=1e-3)
-        and np.allclose(col_direction_cosines, [0.0, 1.0, 0.0], atol=1e-3)
+        np.allclose(np.abs(row_direction_cosines), [1.0, 0.0, 0.0], atol=1e-3)
+        and np.allclose(np.abs(col_direction_cosines), [0.0, 1.0, 0.0], atol=1e-3)
     ):
         logger.warning(
-            "Non-standard ImageOrientationPatient %s (PatientPosition=%s); "
-            "scanner-card grid placement assumes standard axial LPS cosines [1, 0, 0, 0, 1, 0].",
+            "Oblique or non-axial ImageOrientationPatient %s (PatientPosition=%s); "
+            "scanner-card grid placement assumes axis-aligned axial slices.",
             Image_Orientation_Patient.tolist(),
             Patient_Position,
         )

@@ -100,13 +100,13 @@ detector_col_offset,-1.5,measured with KatNet.calibration (commit 99d8758)
 detector_row_offset,0,
 x_index_offset,1,
 y_index_offset,1,
-z_index_offset,1.23,"fitted to C001 vendor images with the image-header table feed ..."
+z_index_offset,-0.77,"fitted to C001 vendor images with the image-header table feed ..."
 ```
 
 | Parameter | Meaning | Unchanged |
 | --- | --- | --- |
 | `detector_col_offset`, `detector_row_offset` | Added to the header `DetectorCentralElement`, in detector columns and rows | 0 |
-| `x_index_offset`, `y_index_offset`, `z_index_offset` | Voxel grid `coord = (i - (n - offset) / 2) * spacing + centre` (`offset = 0` aligns `coord[0]` with the exact DICOM `ImagePositionPatient` pixel `(0, 0)` centre; each step of `1` moves the grid by half a voxel) | 1 |
+| `x_index_offset`, `y_index_offset`, `z_index_offset` | Voxel grid `coord = (i - (n - offset) / 2) * spacing + centre` (`offset = 0` aligns voxel `(0, 0, 0)` with the exact DICOM `ImagePositionPatient` pixel `(0, 0)` and slice `0` centre; each step of `1` moves the grid by half a voxel) | 0 |
 
 The optional `table_feed_scale` (default 1) scales the table travel of the
 projections about the middle of the scan.
@@ -202,8 +202,8 @@ python -m KatNet.baseline.calibrate_geometry `
 
 This fits the five offsets to the vendor images (see
 [Fitting the offsets](#fitting-the-offsets-to-vendor-images)) and reports how
-much they improve on the header values. If the fitted offsets are zero (and 1
-for the index offsets), keep using the default card. Otherwise write a card (it
+much they improve on the header values. If all five fitted offsets are zero,
+keep using the default card. Otherwise write a card (it
 can be a few lines, see below) and put the fitted CSV next to it.
 
 Without vendor images, `KatNet.baseline.calibrate_center` learns the detector
