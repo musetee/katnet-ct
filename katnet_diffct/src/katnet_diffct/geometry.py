@@ -38,7 +38,7 @@ class HelixGeometry:
     sod: float
     sdd: float
     pitch_per_turn: float
-    z_offset: float
+    z_offset: float | torch.Tensor
     detector_mode: str
     detector_cols: int
     detector_rows: int
@@ -212,7 +212,12 @@ def extract_helix_geometry(
     # The Katsevich formulation needs a canonical helix z = pitch*lambda/2pi;
     # the measured source z carries an arbitrary intercept which the caller
     # removes from both source z and voxel z internally.
-    z_offset = float((source_z - pitch_per_turn * view_angles / (2.0 * np.pi)).mean())
+    # Rigid axial source-detector translation (delta_z): only the source-z column
+    # keeps its autograd edge; xy, angles, pitch and detector stay detached above.
+    if trajectory[0].requires_grad:
+        source_z = trajectory[0][:, 2].to(device="cpu", dtype=torch.float64)
+    z_offset = (source_z - pitch_per_turn * view_angles / (2.0 * np.pi)).mean()
+    z_offset = z_offset if z_offset.requires_grad else float(z_offset)
 
     # detector frame checks: det_u horizontal, det_v vertical, both unit norm
     u_norm = torch.linalg.vector_norm(det_u, dim=-1)

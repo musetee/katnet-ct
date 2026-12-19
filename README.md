@@ -333,6 +333,8 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 
 ## Scope of this release
 
+See the [change log](CHANGELOG.md) for the CF4 filter loader, derivative checks, chunked WFBP and evaluation examples.
+
 - **Included:** the differentiable reconstruction framework, the 32-knot learnable-window trainer with patient-study configs, all analytical and `diffct` iterative baselines listed above, the bone beam-hardening correction, flying-focal-spot reconstruction, geometry and HU calibration, and scanner cards for public Mayo Clinic data (Siemens Definition Flash and GE Discovery CT750).
 - **Not included:** scanner-specific settings and data of the photon-counting CT phantom study.
 

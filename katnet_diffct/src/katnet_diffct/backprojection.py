@@ -124,7 +124,7 @@ def katsevich_backproject(
     *,
     view_angles: torch.Tensor,
     source_z: torch.Tensor,
-    z_offset: float = 0.0,
+    z_offset: float | torch.Tensor = 0.0,
     delta_s: float,
     lambda_0: float,
     pitch_per_turn_orig: float,
@@ -162,11 +162,15 @@ def katsevich_backproject(
     if interp_mode not in {"bilinear", "bicubic"}:
         raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
     dev = torch.device(device) if device is not None else x_vox.device
-    z_pos_source = torch.as_tensor(source_z - float(z_offset), device=dev, dtype=dtype)
+    # A tensor z_offset (rigid axial translation delta_z) keeps its autograd edge.
+    z_off = z_offset if isinstance(z_offset, torch.Tensor) else float(z_offset)
+    z_pos_source = torch.as_tensor(source_z - z_off, device=dev, dtype=dtype)
     z_pos_filtered = z_pos_source + (float(pitch_per_turn_orig) / (2.0 * torch.pi)) * (
         0.5 * float(delta_s)
     )
-    z_chunk_t = (torch.as_tensor(z_chunk, device=dev, dtype=dtype) - float(z_offset))
+    if isinstance(z_off, torch.Tensor):
+        z_off = z_off.to(device=dev, dtype=dtype)
+    z_chunk_t = (torch.as_tensor(z_chunk, device=dev, dtype=dtype) - z_off)
     lambdas_t = torch.as_tensor(view_angles - float(lambda_0), device=dev, dtype=dtype)
     phi_all = float(lambda_0) + lambdas_t + 0.5 * float(delta_s)
     cos_all = torch.cos(phi_all)
