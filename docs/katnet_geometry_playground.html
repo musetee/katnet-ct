@@ -683,6 +683,7 @@ const observer = new ResizeObserver(() => {
 });
 observer.observe(cv3d);
 observer.observe(cvDet);
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.getElementById('btnPlayPsi').onclick();
 </script>
 <script defer src="https://pulse.musetee.org/t.js" data-site="katnet"></script>
 </body>
