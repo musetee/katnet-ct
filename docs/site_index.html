@@ -1,147 +1,110 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="description" content="KatNet interactive demos: real 3D helical CT WebGL equalizer and exact PI-line / kappa-plane geometry playground.">
-<meta name="theme-color" content="#050914">
-<title>KatNet — Interactive Helical CT Demos</title>
+<meta name="theme-color" content="#101112">
+<meta name="description" content="Explore KatNet through a rotating helical CT volume, axial reconstructions and linked diagrams of PI-lines and κ-planes.">
+<title>KatNet — Differentiable helical CT reconstruction</title>
 <style>
-  :root {
-    --bg: #050914;
-    --panel: #0b1326;
-    --card: #101b33;
-    --border: #1e3a5f;
-    --ink: #f8fafc;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --warm: #f59e0b;
-    --teal: #2dd4bf;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    min-height: 100%; background: var(--bg); color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    line-height: 1.55;
-  }
-  body {
-    background:
-      radial-gradient(900px 420px at 18% -10%, rgba(56,189,248,0.14), transparent 60%),
-      radial-gradient(760px 380px at 85% 0%, rgba(245,158,11,0.11), transparent 55%),
-      var(--bg);
-  }
-  .wrap { max-width: 1020px; margin: 0 auto; padding: 28px 24px 56px; }
-  header {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-    padding-bottom: 18px; border-bottom: 1px solid rgba(30,58,95,0.7);
-  }
-  .brand { font-size: 14px; font-weight: 800; letter-spacing: 1.2px; color: var(--accent); text-transform: uppercase; }
-  .nav { display: flex; flex-wrap: wrap; gap: 10px; }
-  .nav a {
-    color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600;
-    padding: 6px 12px; border-radius: 9px; border: 1px solid var(--border);
-    background: rgba(11,19,38,0.75); transition: all 0.15s ease;
-  }
-  .nav a:hover { color: var(--ink); border-color: var(--accent); }
-
-  .hero { padding: 40px 0 30px; }
-  .hero h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
-  .hero p { margin-top: 12px; max-width: 720px; font-size: 15.5px; color: var(--muted); }
-
-  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
-  @media (max-width: 760px) { .cards { grid-template-columns: 1fr; } }
-  .card {
-    display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
-    text-decoration: none; color: inherit;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 24px; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-  }
-  .card:hover {
-    transform: translateY(-3px); border-color: var(--accent);
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
-  }
-  .badge {
-    display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.7px;
-    text-transform: uppercase; padding: 3px 9px; border-radius: 999px; margin-bottom: 12px;
-  }
-  .badge-3d { background: rgba(56,189,248,0.14); color: var(--accent); border: 1px solid rgba(56,189,248,0.35); }
-  .badge-geo { background: rgba(245,158,11,0.14); color: var(--warm); border: 1px solid rgba(245,158,11,0.35); }
-  .card h2 { font-size: 20px; font-weight: 750; margin-bottom: 8px; }
-  .card p { font-size: 13.8px; color: var(--muted); }
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-  .tag {
-    font-size: 11.5px; color: #cbd5e1; background: var(--card);
-    border: 1px solid rgba(148,163,184,0.18); border-radius: 7px; padding: 3px 8px;
-  }
-  .cta { font-size: 13.5px; font-weight: 700; color: var(--teal); display: flex; align-items: center; gap: 6px; }
-
-  footer {
-    margin-top: 44px; padding-top: 18px; border-top: 1px solid rgba(30,58,95,0.6);
-    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
-    font-size: 12.5px; color: var(--muted);
-  }
-  footer a { color: var(--accent); text-decoration: none; }
+:root{color-scheme:dark;--bg:#101112;--panel:#161819;--line:#343739;--ink:#f3f0e9;--muted:#a6abad;--ice:#acd2e6;--amber:#eab574;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;--serif:'Times New Roman',Times,serif;--pad:clamp(20px,4.6vw,92px)}
+*{box-sizing:border-box}
+body,h1,h2,p,figure{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 'Helvetica Neue',Arial,sans-serif}
+a,button{color:inherit;text-decoration:none}
+button{background:none;border:0;padding:0;cursor:pointer;font:inherit}
+a:hover,button:hover{color:var(--amber)}
+:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
+.mast,.brand,.links,.tabs{display:flex;align-items:center}
+.mast{height:70px;padding:0 var(--pad);gap:clamp(28px,5vw,86px);border-bottom:1px solid var(--line);font-size:14px}
+.brand{font-size:23px;font-weight:600;letter-spacing:-.055em;gap:11px}
+.brand svg{width:34px;height:40px;color:var(--amber)}
+.links,.tabs{gap:clamp(18px,2.4vw,44px);color:var(--muted)}
+.links{margin-left:auto;font-size:13px}
+.links svg{width:12px;vertical-align:-1px;margin-left:4px}
+.tabs{height:100%}
+.tabs a{display:flex;align-items:center;height:100%;border-bottom:2px solid transparent;padding-top:2px}
+.tabs [aria-current]{color:var(--ink);border-color:var(--amber)}
+.micro{font:11px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+@media(max-width:740px){
+ .mast{height:58px;font-size:13px;gap:18px}
+ .brand{font-size:20px;gap:7px}.brand svg{width:28px}
+ .tabs~.links{display:none}.tabs{margin-left:auto;gap:16px}
+ .links{font-size:12px;gap:15px}
+}
+@media(max-width:370px){.mast{padding-inline:12px;gap:10px}.tabs{gap:10px;font-size:12px}.links{gap:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+body{min-height:100svh;display:flex;flex-direction:column}
+.mast{height:clamp(66px,9vh,94px)}
+main{flex:1;display:grid;grid-template-columns:42% 58%;width:min(100%,2000px);margin:auto;padding:0 var(--pad);align-items:center}
+.copy{padding:42px 0 50px 1.8vw}
+h1{font:normal clamp(110px,min(12vw,21vh),225px)/.93 var(--serif);letter-spacing:-.069em;margin-left:-.035em}
+.subtitle{margin:clamp(18px,3vh,36px) 0 22px;font-size:clamp(26px,min(2.6vw,4.6vh),48px);line-height:1.13;letter-spacing:-.042em}
+.fact{color:var(--muted);font-size:clamp(16px,1.3vw,23px);line-height:1.53;letter-spacing:-.01em}
+.entries{margin-top:clamp(32px,6vh,72px);max-width:min(86%,485px);border-bottom:1px solid var(--line)}
+.entries a{display:flex;align-items:center;gap:20px;padding:clamp(15px,2.15vh,25px) 0;border-top:1px solid var(--line);font-size:clamp(18px,1.56vw,28px);letter-spacing:-.025em}
+.entries svg{width:29px;fill:none;stroke:currentColor;stroke-width:1.35;color:var(--ice)}
+.entries a:first-child svg:first-child{color:var(--amber)}
+.entries svg:last-child{width:24px;color:inherit;margin-left:auto;transition:transform .2s ease}
+.entries a:hover svg:last-child{transform:translateX(5px)}
+figure{align-self:stretch;position:relative;min-height:510px;margin:clamp(20px,3vh,44px) 0}
+iframe{position:absolute;border:0;width:100%;height:100%;inset:0}
+footer{padding:24px var(--pad);display:flex;justify-content:space-between;align-items:center;gap:16px;border-top:1px solid var(--line);font-size:14px;letter-spacing:.005em;color:var(--muted)}
+footer span:first-child{color:var(--ink)}
+@media(max-width:900px){.copy{padding-left:0}.entries{max-width:95%}footer{font-size:12px}}
+@media(max-width:740px){
+ .mast{height:58px}
+ main{display:flex;flex-direction:column;align-items:stretch;padding:0 var(--pad)}
+ .copy{display:contents}h1{margin-top:26px;font-size:clamp(76px,20vw,108px)}
+ .subtitle{font-size:clamp(22px,5.8vw,30px);margin:10px 0 12px}.subtitle br{display:none}
+ .fact{font-size:14px}.fact br{display:none}
+ figure{height:clamp(300px,92vw,480px);min-height:0;margin:16px 0;flex:1 0 auto}
+ .entries{order:1;margin:4px 0 26px;max-width:none}.entries a{padding:14px 0;gap:16px}
+ footer{flex-direction:column;align-items:start;gap:4px;padding-block:18px}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">KatNet · Helical CT</div>
-    <nav class="nav">
-      <a href="https://musetee.org" target="_blank" rel="noopener" data-pulse="home-musetee">← Homepage (musetee.org)</a>
-      <a href="https://github.com/musetee/katnet-ct" target="_blank" rel="noopener" data-pulse="home-github">GitHub (katnet-ct) ↗</a>
+<header class="mast">
+  <a class="brand" href="./" data-pulse="nav-home">
+    <svg viewBox="0 0 36 42" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <path d="M3 32C3 23 33 23 33 32S3 41 3 32V10C3 1 33 1 33 10S3 19 3 10" opacity=".42" stroke-dasharray="2 3"/>
+      <path d="M33 8C33 18 3 15 3 24S33 28 33 19S3 15 3 11S19 1 29 5M3 24C3 33 33 26 33 32S13 42 5 36"/>
+    </svg>KatNet
+  </a>
+
+  <nav class="links" aria-label="External links">
+    <a href="https://musetee.org" target="_blank" rel="noopener" data-pulse="home-musetee">musetee.org<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 12 12 2M3 2h9v9"/></svg></a>
+    <a href="https://github.com/musetee/katnet-ct" target="_blank" rel="noopener" data-pulse="home-github">GitHub<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 12 12 2M3 2h9v9"/></svg></a>
+  </nav>
+</header>
+<main>
+  <div class="copy">
+    <h1>KatNet</h1>
+    <p class="subtitle">Differentiable helical CT <br>reconstruction.</p>
+    <p class="fact">32 physical filter knots. <br>Zero neural network layers.</p>
+    <nav class="entries" aria-label="Interactive figures">
+      <a href="./3d" data-pulse="open-3d-equalizer">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m2 10 14-7 14 7-14 7zM2 16l14 7 14-7M2 22l14 7 14-7"/></svg>
+        Reconstruction
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h21m-8-8 8 8-8 8"/></svg>
+      </a>
+      <a href="./geometry" data-pulse="open-geometry-playground">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="14" ry="7" transform="rotate(-32 16 16)"/><ellipse cx="16" cy="16" rx="14" ry="7" transform="rotate(32 16 16)"/><path d="M16 1v30"/></svg>
+        Geometry
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h21m-8-8 8 8-8 8"/></svg>
+      </a>
     </nav>
-  </header>
-
-  <section class="hero">
-    <h1>Fast High-Pitch Clinical CT<br>Without Trading Image Fidelity</h1>
-    <p>
-      KatNet brings exact differentiable Katsevich reconstruction to real clinical helical scanner projections — tuning just <strong>32 physical filter knots</strong> with <strong>zero neural network layers</strong>. Explore both interactive demos directly in your browser.
-    </p>
-  </section>
-
-  <main class="cards">
-    <a class="card" href="./3d" data-pulse="open-3d-equalizer">
-      <div>
-        <span class="badge badge-3d">60 FPS WebGL · Real Public CT</span>
-        <h2>3D Clinical CT Equalizer</h2>
-        <p>
-          Orbit a Fresnel-glass 3D torso built from real public helical CT data. Blend continuously from Fixed Katsevich to 32-Knot KatNet and watch the 3D error cloud melt away alongside synchronized native-resolution 2D liver slices.
-        </p>
-        <div class="tags">
-          <span class="tag">32-Knot Equalizer Slider</span>
-          <span class="tag">Laser Axial Plane</span>
-          <span class="tag">Resizable Split View</span>
-          <span class="tag">Dark / Light Mode</span>
-        </div>
-      </div>
-      <div class="cta">Launch 3D CT Equalizer →</div>
-    </a>
-
-    <a class="card" href="./geometry" data-pulse="open-geometry-playground">
-      <div>
-        <span class="badge badge-geo">Exact Analytical Geometry</span>
-        <h2>Helical Geometry Playground</h2>
-        <p>
-          Inspect the exact PI-line bisection interval <code>[s_b(x), s_t(x)]</code>, Tam–Danielsson detector window, and curved vs. flat κ-plane filtering curves. Toggle horizontal FDK filtering to see high-pitch breakdown firsthand.
-        </p>
-        <div class="tags">
-          <span class="tag">Exact PI-Line Solver</span>
-          <span class="tag">κ-Plane Sweep</span>
-          <span class="tag">Katsevich vs. FDK</span>
-          <span class="tag">CF1–CF6 Inspector</span>
-        </div>
-      </div>
-      <div class="cta">Launch Geometry Playground →</div>
-    </a>
-  </main>
-
-  <footer>
-    <span>Z. Yang, H. Liu, Q. Xu &amp; F. G. Zöllner · Medical Faculty Mannheim, Heidelberg University</span>
-    <span><a href="https://musetee.org" target="_blank" rel="noopener">musetee.org</a> · <a href="https://github.com/musetee/katnet-ct" target="_blank" rel="noopener">github.com/musetee/katnet-ct</a></span>
-  </footer>
-</div>
+  </div>
+  <figure>
+    <iframe src="./3d?embed=1" loading="lazy" title="Interactive helical CT volume and X-ray source path"></iframe>
+  </figure>
+</main>
+<footer>
+  <span>Z. Yang, H. Liu, Q. Xu &amp; F. G. Zöllner</span>
+  <span>Medical Faculty Mannheim, Heidelberg University</span>
+</footer>
 <script defer src="https://pulse.musetee.org/t.js" data-site="katnet"></script>
 </body>
 </html>
