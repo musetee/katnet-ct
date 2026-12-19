@@ -89,14 +89,19 @@ summary:after{content:"+";float:right;color:var(--amber);font-size:20px;line-hei
 details[open] summary:after{content:"−"}
 .eq-line{white-space:pre-wrap;line-height:1.9;padding-bottom:18px}
 .notes{display:grid;grid-template-columns:1fr 1fr;gap:20px 6%;padding:0 0 28px}
-.notes h3,.insp h4{margin:0 0 5px;color:var(--ink);font-weight:500;font-size:17px}
+.notes h3,.insp h3{margin:0 0 5px;color:var(--ink);font-weight:500;font-size:17px}
 .pipeline{padding:24px 0}
-#svgPipe{display:grid;grid-template-columns:repeat(5,1fr);margin:16px 0 22px}
-.pnode{text-align:left;padding:14px 10px 12px 0;border-top:1px solid var(--line);font-size:13px}
-.pnode span{display:block;font:12px var(--mono);margin-bottom:6px}
-.pnode strong{display:block;font-size:16px;margin-bottom:5px}
-.pnode.sel{border-color:var(--amber)}.pnode.sel span{color:var(--amber)}
-.insp{line-height:1.65;overflow-wrap:anywhere}
+#svgPipe{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:20px 0 24px}
+.pnode{--icon:clamp(54px,6.2vw,88px);position:relative;display:flex;flex-direction:column;align-items:center;padding:8px 0 12px;color:var(--ice);text-align:center}
+.pnode svg{width:var(--icon);fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.pnode span{font:14px var(--mono);margin:10px 0 5px}
+.pnode strong{font:normal clamp(13px,1.1vw,17px)/1.25 'Helvetica Neue',Arial,sans-serif}
+.pnode:hover{color:var(--ink)}
+.pnode[aria-pressed=true],.pnode[aria-pressed=true] strong{color:var(--amber)}
+.pnode[aria-pressed=true] span{text-decoration:underline;text-underline-offset:3px}
+.pnode:focus-visible{outline:1px solid var(--ice);outline-offset:-2px}
+.pnode:not(:last-child)::after{content:"";position:absolute;left:100%;top:calc(8px + var(--icon)*.3);transform:translate(-50%,-50%);width:calc(100% - var(--icon) - 6px);height:7px;background:var(--ice);opacity:.62;clip-path:polygon(0 3px,calc(100% - 6px) 3px,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,calc(100% - 6px) 4px,0 4px);pointer-events:none}
+.insp{line-height:1.65;overflow-wrap:anywhere;border-top:1px solid var(--line);padding-top:18px}
 .insp p{max-width:90ch;margin:7px 0}
 .insp .tag{font:12px var(--mono);color:var(--ice)}
 footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -114,9 +119,13 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
  .stage section{padding-block:14px 18px}
  .heading h2{font-size:18px}.row{font-size:13px}
  .toolbar{margin:4px 0 14px}
- #svgPipe{grid-template-columns:repeat(2,1fr);gap:10px}
- .pnode{font-size:12px;padding:10px 0}
- .pnode strong{font-size:14px}.pipeline .heading span{width:100%}
+ .pipeline .heading span{width:100%}
+ #svgPipe{grid-template-columns:repeat(12,minmax(0,1fr));row-gap:12px;margin:14px 0}
+ .pnode{grid-column:span 3;--icon:clamp(44px,14vw,70px)}
+ .pnode:nth-child(n+5){grid-column:span 4}
+ .pnode:nth-child(4)::after{display:none}
+ .pnode span{font-size:13px;margin:7px 0 4px}
+ .pnode strong{font-size:clamp(11px,3.3vw,14px)}
  .readouts{gap:5px}.readouts strong{font-size:12px}
  canvas{height:clamp(256px,72vw,330px)}
 }
@@ -200,14 +209,67 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
   </details>
   <section class="pipeline">
     <div class="heading"><h2><i>c</i>Reconstruction operators</h2><span>Select a step to inspect its role and source</span></div>
-    <div id="svgPipe">
-      <button class="pnode" data-pid="cf1"><span>Step 1 · CF1</span><strong>Chain Deriv.</strong>conv3d(∂/∂λ + ∂/∂α)<br>× sdd/√(sdd²+w²)</button>
-      <button class="pnode" data-pid="cf3"><span>Step 2 · CF3</span><strong>κ-Line Rebin</strong>w_k(u, ψ) lookup<br>Bilinear autograd</button>
-      <button class="pnode" data-pid="cf4"><span>Step 3 · CF4 (32 Knots)</span><strong>1D Hilbert Filter</strong>FFT along κ-lines<br>+ learnable window</button>
-      <button class="pnode" data-pid="cf5"><span>Step 4 · CF5–6</span><strong>Inv. Rebin + TD</strong>Back to (row, col)<br>× Smooth TD mask</button>
-      <button class="pnode" data-pid="bp"><span>Step 5 · Backproj</span><strong>PI-Line 3D BP</strong>Exact [s_b(x), s_t(x)]<br>Chunked GPU gather</button>
+    <div id="svgPipe" role="group" aria-label="Katsevich reconstruction operators">
+      <button class="pnode" data-pid="cf1" aria-controls="pipeInsp">
+        <svg viewBox="0 0 80 48" aria-hidden="true">
+          <path d="M8 8C21 8 28 40 41 40S61 8 72 8" stroke-dasharray="4 4" opacity=".8"/>
+          <path d="M8 26C17 43 26 48 39 25S59 0 72 20" stroke-width="2"/>
+        </svg>
+        <span>CF1</span><strong>Chain<br>derivative</strong>
+      </button>
+      <button class="pnode" data-pid="cf2" aria-controls="pipeInsp">
+        <svg viewBox="0 0 80 48" aria-hidden="true">
+          <path d="M70 4 10 24 70 44M70 14 10 24 70 34M10 24H70" stroke-width="1.1"/>
+          <path d="M70 2V46" stroke-width="2"/>
+          <circle cx="10" cy="24" r="3" fill="currentColor"/>
+        </svg>
+        <span>CF2</span><strong>Ray-length<br>weighting</strong>
+      </button>
+      <button class="pnode" data-pid="cf3" aria-controls="pipeInsp">
+        <svg viewBox="0 0 80 48" aria-hidden="true">
+          <g id="forwardSamples">
+            <path d="M10 13Q40 2 70 13" stroke-dasharray="3 3" stroke-width="1"/>
+            <path d="M10 13Q40 2 70 13" pathLength="4" stroke-dasharray="0 1" stroke-width="4"/>
+          </g>
+          <use href="#forwardSamples" y="14"/><use href="#forwardSamples" y="28"/>
+        </svg>
+        <span>CF3</span><strong>Forward<br>rebinning</strong>
+      </button>
+      <button class="pnode" data-pid="cf4" aria-controls="pipeInsp">
+        <svg viewBox="0 0 80 48" aria-hidden="true">
+          <path d="M40 4V44" stroke-dasharray="1 3" opacity=".7"/>
+          <path d="M8 39C23 39 27 39 30 23S34 4 40 4 47 7 50 23 57 39 72 39" stroke-width="2.6" fill="currentColor" fill-opacity=".09"/>
+          <path d="M36 5H44" stroke-dasharray="0 4" stroke-width="3.5"/>
+        </svg>
+        <span>CF4</span><strong>Hilbert<br>filtering</strong>
+      </button>
+      <button class="pnode" data-pid="cf5" aria-controls="pipeInsp">
+        <svg viewBox="0 0 80 48" aria-hidden="true">
+          <g id="backwardSamples">
+            <path d="M10 13Q40 2 70 13" stroke-width="1.1"/>
+            <path d="M10 13Q40 8 70 13" pathLength="4" stroke-dasharray="0 1" stroke-width="4"/>
+          </g>
+          <use href="#backwardSamples" y="14"/><use href="#backwardSamples" y="28"/>
+        </svg>
+        <span>CF5</span><strong>Backward<br>interpolation</strong>
+      </button>
+      <button class="pnode" data-pid="cf6" aria-controls="pipeInsp">
+        <svg viewBox="0 0 80 48" aria-hidden="true">
+          <path d="M8 40H72" stroke-width="1"/>
+          <path d="M8 37C18 22 27 8 40 8S62 22 72 37" stroke-width="2"/>
+        </svg>
+        <span>CF6</span><strong>Cosine<br>weighting</strong>
+      </button>
+      <button class="pnode" data-pid="bp" aria-controls="pipeInsp">
+        <svg viewBox="0 0 80 48" aria-hidden="true">
+          <path d="M14 8 66 40M30 3 50 45M49 3 31 45M65 8 15 40M73 19 7 29M73 29 7 19"/>
+          <circle cx="40" cy="24" r="5" fill="var(--bg)"/>
+          <circle cx="40" cy="24" r="1.5" fill="currentColor"/>
+        </svg>
+        <span>BP</span><strong>PI-interval<br>backprojection</strong>
+      </button>
     </div>
-    <div class="insp" id="pipeInsp" aria-live="polite"></div>
+    <div class="insp" id="pipeInsp" aria-live="polite" aria-atomic="true"></div>
   </section>
 </main>
 <footer>
@@ -578,52 +640,72 @@ function updateAll() {
 
 const PIPE_INFO = {
   cf1: {
-    tag: 'Fixed Analytical Operator (DifferentiableCF1Curve)', cls: 'tag-a',
-    title: 'Step 1 · CF1 Chain Derivative & Cone Weighting',
-    body: 'Applies a 2×1×2 3D convolution kernel for joint source-angle λ and fan-angle α differentiation with intact PyTorch autograd gradients, followed by cone-angle length weighting <code>sdd / √(sdd² + w²)</code>.',
-    src: 'KatNet/layers/cf1.py'
+    tag: 'Fixed operator',
+    title: 'CF1 · Chain derivative',
+    body: 'On a curved detector, a 2 × 1 × 2 kernel combines the source and fan angle derivatives <code>∂/∂λ + ∂/∂α</code>. A flat panel uses a 2 × 2 × 2 stencil over λ, w and u.',
+    src: 'filtering.py · cf1_derivative_curve / cf1_derivative_flat'
+  },
+  cf2: {
+    tag: 'Fixed operator · included in CF1',
+    title: 'CF2 · Ray-length weighting',
+    body: 'Both CF1 routines multiply the derivative by the ratio of detector distance to ray length. The factor is <code>SDD / √(SDD² + w²)</code> for a curved detector and <code>SDD / √(SDD² + u² + w²)</code> for a flat panel.',
+    src: 'filtering.py · cf1_derivative_curve / cf1_derivative_flat'
   },
   cf3: {
-    tag: 'Geometric Lookup Table (_build_wk_index_map)', cls: 'tag-a',
-    title: 'Step 2 · CF3 Rebinning onto κ-plane Curves',
-    body: 'Constructs the exact <code>w_k(u, ψ)</code> coordinate table shown above to resample curved/slanted κ-lines into parallel rows via differentiable bilinear grid sampling.',
-    src: 'katnet_diffct/src/katnet_diffct/rebinning.py & KatNet/layers/cf345.py'
+    tag: 'Geometric interpolation',
+    title: 'CF3 · Forward rebinning',
+    body: 'The sampling grid uses <code>w_k(u, ψ)</code> to interpolate detector measurements onto κ-lines. Each line becomes one row for filtering.',
+    src: 'filtering.py · cf345_filter / plan.py · _build_cf3_grid'
   },
   cf4: {
-    tag: 'Trainable Physical Entry Point (32 Knots · Frozen at Eval)', cls: 'tag-l',
-    title: 'Step 3 · CF4 1D Hilbert Filtering Along κ-lines',
-    body: 'Core 1D FFT Hilbert convolution along each rebinned κ-line. KatNet embeds a single shared <strong>32-parameter even frequency-domain apodization window</strong> (<code>learnable_hilbert_window</code>) that adapts via image-domain supervision and stays frozen at inference.',
-    src: 'KatNet/model.py & KatNet/train/learnable_hilbert_window.py'
+    tag: 'Trainable window · fixed at inference',
+    title: 'CF4 · Hilbert filtering',
+    body: 'A one-dimensional Hilbert filter acts along each κ-line. KatNet learns <strong>32 knots</strong> of a shared, even frequency window from reference images.',
+    src: 'filtering.py · cf345_filter / KatNet/train/learnable_hilbert_window.py'
   },
   cf5: {
-    tag: 'Fixed Analytical Operator (Inverse Rebin + TD Mask)', cls: 'tag-a',
-    title: 'Step 4 · CF5–CF6 Inverse Rebinning & Tam–Danielsson Window',
-    body: 'Maps filtered κ-lines back onto the native detector <code>(row, col)</code> grid, applies cosine post-weighting, and masks with the smooth Tam–Danielsson window.',
-    src: 'katnet_diffct/src/katnet_diffct/rebinning.py'
+    tag: 'Geometric interpolation',
+    title: 'CF5 · Backward interpolation',
+    body: 'A precomputed table maps the filtered κ-lines from <code>(u, ψ)</code> back to the detector grid <code>(u, w)</code> by interpolation.',
+    src: 'filtering.py · cf345_filter / plan.py · build_cf5_gather_table'
+  },
+  cf6: {
+    tag: 'Fixed operator · curved detector only',
+    title: 'CF6 · Cosine weighting',
+    body: 'After interpolation, each detector column is multiplied by <code>cos(α)</code>, where α is the fan angle. Flat panels skip this step.',
+    src: 'filtering.py · cf345_filter / plan.py · cos_col'
   },
   bp: {
-    tag: 'Chunked Exact 3D Backprojection (PiLineIndexTheta)', cls: 'tag-l',
-    title: 'Step 5 · Exact PI-line Interval Backprojection',
-    body: 'Integrates every voxel x strictly over its unique PI-arc <code>[s_b(x), s_t(x)]</code> onto the vendor DICOM image grid using chunked GPU projection blocks to keep VRAM bounded.',
-    src: 'katnet_diffct/src/katnet_diffct/pi_line.py & KatNet/layers/backprojection.py'
+    tag: 'Chunked backprojection',
+    title: 'BP · PI-interval backprojection',
+    body: 'For each voxel on the vendor image grid, KatNet integrates filtered projections over its PI-interval <code>[s_b(x), s_t(x)]</code> in blocks of views. The alternative Tam–Danielsson mode applies a detector mask here.',
+    src: 'backprojection.py · katsevich_backproject / pi_line.py · find_lambda_range_by_pi_line'
   }
 };
 
+const pipeButtons = [...document.querySelectorAll('#svgPipe .pnode')];
 function selectPipe(pid) {
-  document.querySelectorAll('.pnode').forEach(n => {
-    n.classList.toggle('sel', n.dataset.pid === pid);
-    n.setAttribute('aria-pressed', n.dataset.pid === pid);
-  });
+  pipeButtons.forEach(n => n.setAttribute('aria-pressed', n.dataset.pid === pid));
   const d = PIPE_INFO[pid];
   document.getElementById('pipeInsp').innerHTML = `
-    <span class="tag ${d.cls}">${d.tag}</span>
-    <h4>${d.title}</h4>
+    <span class="tag">${d.tag}</span>
+    <h3>${d.title}</h3>
     <p>${d.body}</p>
     <div>Source · <code>${d.src}</code></div>
   `;
 }
 
-document.querySelectorAll('.pnode').forEach(n => n.addEventListener('click', () => selectPipe(n.dataset.pid)));
+pipeButtons.forEach((button, index) => {
+  button.addEventListener('click', () => selectPipe(button.dataset.pid));
+  button.addEventListener('keydown', e => {
+    const last = pipeButtons.length - 1;
+    const next = {ArrowLeft: index ? index - 1 : last, ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last}[e.key];
+    if (next === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    pipeButtons[next].focus();
+    pipeButtons[next].click();
+  });
+});
 document.getElementById('slX').addEventListener('input', e => { vx = Number(e.target.value) / 100; updateAll(); });
 document.getElementById('slY').addEventListener('input', e => { vy = Number(e.target.value) / 100; updateAll(); });
 document.getElementById('slZ').addEventListener('input', e => { vz = Number(e.target.value) / 100; updateAll(); });
