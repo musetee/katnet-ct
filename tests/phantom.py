@@ -3,7 +3,7 @@
 Analytic cylinder-and-spheres phantom with exact chord-length line integrals.
 A water cylinder plus spheres of fixed HU; projections are exact chord
 integrals computed on the physical detector of a
-:class:`katnet_diffct.HelixGeometry`-compatible frame — no projector shared
+:class:`KatNet.HelixGeometry`-compatible frame — no projector shared
 with the implementation under test.
 """
 

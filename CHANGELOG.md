@@ -11,10 +11,10 @@
 From the repository root in the KatNet environment with pytest installed, run
 
 ```bash
-export PYTHONPATH="$PWD:$PWD/katnet_diffct/src:$PWD/dicom_ct_pd/src"
+pip install -e .
 export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 python -m benchmarks.example
-python -m pytest -q tests katnet_diffct/tests dicom_ct_pd/tests
+python -m pytest -q
 ```
 
 The synthetic checks exercise the implementation. They do not reproduce the clinical or phantom measurements.

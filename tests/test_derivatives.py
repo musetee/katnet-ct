@@ -1,11 +1,7 @@
 """CPU gradient checks on synthetic helical projections."""
-from pathlib import Path
-import sys
 import pytest
 import torch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "katnet_diffct" / "src"))
 from examples.differentiability import synthetic_helix as vd
 
 @pytest.fixture(scope="module")
@@ -16,7 +12,7 @@ def setup():
 DZ0 = 0.17705098312484235  # mm, away from interpolation boundaries
 
 def test_z_offset_stays_float_without_grad():
-    from katnet_diffct.geometry import extract_helix_geometry
+    from KatNet.trajectory import extract_helix_geometry
     fx = vd.SMOKE
     plain = extract_helix_geometry(vd.build_trajectory(fx, 0.3), (fx.n_cols, fx.n_rows),
                                    detector_spacing=(fx.du_mm, fx.dv_mm), pitch=fx.pitch)

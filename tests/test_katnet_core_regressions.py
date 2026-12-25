@@ -21,7 +21,7 @@ from KatNet.layers import (
 from KatNet.model import KatNet
 from KatNet.train.cf1_learnable import LearnableCF1Derivative
 from KatNet.train.learnable_hilbert_window import LearnableHilbertWindow
-from katnet_diffct import (
+from KatNet import (
     cylindrical_surface,
     flat_surface,
     helical_trajectory,
@@ -143,7 +143,7 @@ def test_repo_root_import_not_shadowed_by_packaging_dir():
         [
             sys.executable,
             "-c",
-            "from KatNet.model import KatNet; import katnet_diffct; assert katnet_diffct.__file__",
+            "from KatNet import KatNet, katsevich, helical_trajectory; import KatNet.core.plan; assert KatNet.core.plan.__file__",
         ],
         cwd=str(repo_root),
         env=env,

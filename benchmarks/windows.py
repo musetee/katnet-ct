@@ -61,7 +61,7 @@ def low_order_cosine(n: int, coeffs, *, dtype=torch.float32, device="cpu") -> to
 
 class FixedWindow(torch.nn.Module):
     """Callable CF4 window ``w(n, device=, dtype=)`` for ``CF345MergedModule`` /
-    ``katnet_diffct.katsevich``; ``builder(n, dtype=, device=)`` returns FFT order."""
+    ``KatNet.katsevich``; ``builder(n, dtype=, device=)`` returns FFT order."""
 
     def __init__(self, builder: Callable, label: str):
         super().__init__()

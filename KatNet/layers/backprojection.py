@@ -8,12 +8,8 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from .._kernel import ensure_kernel_importable
-
-ensure_kernel_importable()
-
-from katnet_diffct.backprojection import backproject_chunk, katsevich_backproject
-from katnet_diffct.pi_line import (
+from ..core.backprojection import backproject_chunk, katsevich_backproject
+from ..core.pi_line import (
     ApproximatePiLineWeights,
     PiLineIndexTheta,
     estimate_lambda_range,
@@ -21,7 +17,7 @@ from katnet_diffct.pi_line import (
     find_lambda_range_by_pi_line,
     search_sorted_dec_and_inc_sequence,
 )
-from katnet_diffct.plan import as_1d_tensor
+from ..core.plan import as_1d_tensor
 
 
 class KatsevichBackprojectionGPU(nn.Module):

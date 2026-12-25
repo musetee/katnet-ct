@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "katnet-ct"
+version = "0.1.0"
+description = "Differentiable Katsevich helical cone-beam CT reconstruction framework"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+    { name = "Zeyu Yang" },
+    { name = "Hexu Liu" },
+    { name = "Qizhe Xu" },
+    { name = "Frank G. Zöllner" },
+]
+dependencies = [
+    "numpy>=1.23",
+    "torch>=2.0",
+    "pydicom>=2.3",
+    "scipy>=1.10",
+    "tifffile>=2023.1",
+    "PyYAML>=6.0",
+    "tqdm>=4.64",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+diffct = ["diffct>=2.4.2"]
+viz = [
+    "matplotlib>=3.7",
+    "plotly>=5.0",
+    "scikit-image>=0.21",
+    "pandas>=2.0",
+]
+
+[project.urls]
+Repository = "https://github.com/musetee/katnet-ct"
+
+[tool.setuptools]
+include-package-data = false
+packages = [
+    "KatNet",
+    "KatNet.baseline",
+    "KatNet.calibration",
+    "KatNet.core",
+    "KatNet.correction",
+    "KatNet.dataset",
+    "KatNet.dataset.scanner_cards",
+    "KatNet.layers",
+    "KatNet.layers.cf1_experimental",
+    "KatNet.train",
+    "KatNet.train.losses",
+    "katnet_diffct",
+    "dicom_ct_pd",
+    "dicom_ct_pd.scanner_cards",
+]
+
+[tool.setuptools.package-dir]
+"katnet_diffct" = "KatNet/_katnet_diffct_shim"
+"dicom_ct_pd" = "dicom_ct_pd/src/dicom_ct_pd"
+"dicom_ct_pd.scanner_cards" = "dicom_ct_pd/src/dicom_ct_pd/scanner_cards"
+
+[tool.setuptools.package-data]
+"dicom_ct_pd.scanner_cards" = ["calibration/*.csv"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "dicom_ct_pd/src"]
+testpaths = ["tests", "dicom_ct_pd/tests"]

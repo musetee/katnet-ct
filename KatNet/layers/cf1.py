@@ -8,11 +8,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from .._kernel import ensure_kernel_importable
-
-ensure_kernel_importable()
-
-from katnet_diffct.filtering import cf1_derivative_curve, cf1_derivative_flat
+from ..core.filtering import cf1_derivative_curve, cf1_derivative_flat
 
 
 def _prepare_sinogram(

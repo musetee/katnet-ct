@@ -1,13 +1,18 @@
-"""diffct v2 trajectory/surface <-> Katsevich internal geometry.
+"""Per-view cone-beam trajectory and detector-surface helpers for Katsevich reconstruction.
 
 The Katsevich implementation is defined on a helix: a constant source radius
 ``sod``, a constant source-to-detector distance ``sdd``, a constant angular
 step ``delta_s`` and a uniform detector grid in fan angle (``"curve"``,
 cylindrical detector about the source) or lateral millimetres (``"flat"``).
-This module derives those quantities from the diffct v2 per-view cone
-trajectory ``(src_pos, det_center, det_u_vec, det_v_vec)`` and an optional
+This module derives those quantities from a per-view cone trajectory
+``(src_pos, det_center, det_u_vec, det_v_vec)`` and an optional
 ``detector_surface`` callback, and builds such trajectories from scanner
 parameters.
+
+This trajectory and detector-surface interface is an independent Katsevich
+implementation API-compatible with ``diffct`` v2 trajectory and
+detector-surface conventions (duck-typed tuples and callables; ``diffct`` is
+not required as a dependency), not derived from ``diffct``.
 """
 
 from __future__ import annotations
@@ -504,3 +509,13 @@ def clinical_ffs_offsets(scan) -> torch.Tensor:
     dz = -np.asarray(scan.focal_z_offset, dtype=np.float64)
     drho = np.asarray(scan.focal_radius_offset, dtype=np.float64)
     return torch.from_numpy(np.stack((dphi, dz, drho), axis=1))
+
+
+__all__ = [
+    "HelixGeometry",
+    "clinical_ffs_offsets",
+    "cylindrical_surface",
+    "extract_helix_geometry",
+    "flat_surface",
+    "helical_trajectory",
+]
