@@ -1,0 +1,132 @@
+name: CPU CI & Hygiene
+
+on:
+  push:
+    branches: ["main", "agent/**"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Public-Release Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run public-release hygiene gate
+        run: python scripts/check_hygiene.py
+
+  cpu-tests:
+    name: CPU Tests & Wheel Check (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install CPU PyTorch and unified editable package
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install pytest build
+          pip install -e .
+
+      - name: Verify unified repository layout
+        run: |
+          test ! -d katnet_diffct
+          test ! -f KatNet/_kernel.py
+
+      - name: Run pytest and synthetic benchmark
+        env:
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: |
+          OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 pytest -q
+          python -m benchmarks.example
+
+      - name: Build wheel into /tmp/wheel-check and audit dist-info & clean venv imports
+        run: |
+          rm -rf /tmp/wheel-check /tmp/clean-venv
+          python -m build --wheel --outdir /tmp/wheel-check
+          test ! -d dist
+
+          python - <<'PY'
+          import pathlib
+          import re
+          import zipfile
+
+          wheels = sorted(pathlib.Path("/tmp/wheel-check").glob("katnet_ct-*.whl"))
+          assert len(wheels) == 1, f"Expected 1 katnet_ct wheel, found {wheels}"
+          wheel_path = wheels[0]
+
+          with zipfile.ZipFile(wheel_path) as zf:
+              names = zf.namelist()
+              license_entries = [
+                  n for n in names
+                  if re.match(r"^katnet_ct-[^/]+\.dist-info/(?:licenses/)?LICENSE$", n)
+              ]
+              notice_entries = [
+                  n for n in names
+                  if re.match(r"^katnet_ct-[^/]+\.dist-info/(?:licenses/)?NOTICE$", n)
+              ]
+              assert license_entries and zf.read(license_entries[0]).strip(), (
+                  f"Missing or empty LICENSE in katnet_ct-*.dist-info/: {names}"
+              )
+              assert notice_entries and zf.read(notice_entries[0]).strip(), (
+                  f"Missing or empty NOTICE in katnet_ct-*.dist-info/: {names}"
+              )
+              assert not any(n.startswith("KatNet/_katnet_diffct_shim") for n in names), (
+                  "Internal _katnet_diffct_shim path leaked under KatNet/ in wheel"
+              )
+          print(f"Verified wheel {wheel_path.name}: LICENSE={license_entries[0]}, NOTICE={notice_entries[0]}")
+          PY
+
+          python -m venv /tmp/clean-venv
+          /tmp/clean-venv/bin/pip install --upgrade pip
+          /tmp/clean-venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch
+          /tmp/clean-venv/bin/pip install /tmp/wheel-check/katnet_ct-*.whl
+
+          cd /tmp
+          /tmp/clean-venv/bin/python - <<'PY'
+          import os
+          import pathlib
+          import warnings
+
+          assert pathlib.Path(os.getcwd()).resolve() == pathlib.Path("/tmp").resolve()
+
+          import KatNet
+          from KatNet import KatNet as KatNetModel, katsevich, helical_trajectory, cylindrical_surface
+          import dicom_ct_pd
+
+          venv_root = pathlib.Path("/tmp/clean-venv").resolve()
+          assert venv_root in pathlib.Path(KatNet.__file__).resolve().parents
+          assert venv_root in pathlib.Path(dicom_ct_pd.__file__).resolve().parents
+          calib = dicom_ct_pd.SiemensDefinitionFlashCard().load_calibration()
+          assert calib.source.endswith("siemens_definition_flash_mayo.csv")
+
+          with warnings.catch_warnings(record=True) as caught:
+              warnings.simplefilter("always", DeprecationWarning)
+              import katnet_diffct
+          assert any(issubclass(w.category, DeprecationWarning) for w in caught), (
+              f"Expected DeprecationWarning on `import katnet_diffct`, got {caught}"
+          )
+          assert katnet_diffct.katsevich is katsevich
+          print("Verified clean-venv wheel imports for KatNet, dicom_ct_pd, and deprecated katnet_diffct.")
+          PY

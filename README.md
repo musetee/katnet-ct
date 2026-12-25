@@ -179,9 +179,10 @@ git clone https://github.com/musetee/katnet-ct.git
 cd katnet-ct
 conda env create -f environment_cuda124.yml   # or environment_cuda128.yml
 conda activate katnet
-pip install -e ./dicom_ct_pd
-pip install -e ./katnet_diffct
+pip install -e .
 ```
+
+Users who only need the standalone zero-PyTorch `DICOM-CT-PD` reader can still install `pip install -e ./dicom_ct_pd` on its own.
 
 ### 2. Get data
 
@@ -280,12 +281,14 @@ The fit writes `<card_id>.csv` with the fitted offsets; copy it over the card's 
 ### 4. Run the tests
 
 ```bash
-pytest tests katnet_diffct/tests dicom_ct_pd/tests
+pytest
 ```
 
 ---
 
 ## Python API
+
+### Module & scanner-card pipeline
 
 ```python
 from KatNet import KatNet
@@ -300,7 +303,36 @@ reconstruction = model(
 )
 ```
 
-`KatNet` accepts a `learnable_hilbert_window` module in its constructor, so it can be placed inside a larger trainable network. Without one, it executes the exact standard Katsevich reconstruction. Loading scans, the functional API, logging, and command-line utilities are documented in the [package guide](KatNet/README.md).
+`KatNet` accepts a `learnable_hilbert_window` module in its constructor, so it can be placed inside a larger trainable network. Without one, it executes the exact standard Katsevich reconstruction.
+
+### Per-view trajectory functional API
+
+For custom or synthetic cone-beam scans parameterized by per-view frames `(src_pos, det_center, det_u_vec, det_v_vec)` and a detector-surface callback:
+
+```python
+import numpy as np
+from KatNet import katsevich, helical_trajectory, cylindrical_surface
+
+angles = np.linspace(0.0, 4.0 * np.pi, 1152, endpoint=False)
+pitch = 64.0  # mm table feed per turn
+traj = helical_trajectory(angles, pitch * angles / (2.0 * np.pi), sod=570.0, sdd=1040.0)
+surface = cylindrical_surface(1040.0)
+
+volume = katsevich(
+    sinogram,  # (views, U, V)
+    traj,
+    (64, 256, 256),
+    detector_spacing=(1.0, 1.0),
+    voxel_spacing=0.5,
+    detector_surface=surface,
+    pitch=pitch,
+    window="shepp-logan",
+)
+```
+
+KatNet's per-view trajectory and detector-surface interface (`KatNet.katsevich`, `KatNet.trajectory`) is an independent analytical Katsevich implementation **API-compatible with `diffct` v2 trajectory and detector-surface conventions** (duck-typed tuples and callables; `diffct` is not required as a dependency for analytical Katsevich reconstruction), **not derived from `diffct`** (whereas the iterative SIRT, CGLS, and PWLS-Huber baselines optionally invoke `diffct` as an external cone-beam projector library). Legacy `import katnet_diffct` remains supported via a deprecation shim that re-exports to `KatNet`.
+
+Loading scans, the functional API, logging, and command-line utilities are documented in the [package guide](KatNet/README.md).
 
 Training and evaluation of the 32-knot learnable window share a single entry point. The two configurations below reproduce the patient study in the paper (10 training, 4 validation, and 10 test patients from the LDCT2020 Liver subset; CUDA GPU required):
 
@@ -320,14 +352,15 @@ See the [training guide](KatNet/train/README.md) for the modules behind it.
 
 | Path | Contents |
 | :--- | :--- |
-| [`KatNet/layers/`](KatNet/layers) | Differentiable `CF1`–`CF6` filtering and chunked PI-line backprojection |
+| [`KatNet/core/`](KatNet/core) | Pure analytical Katsevich kernel (`CF1`–`CF6` filtering, κ-rebinning, frequency windows, Tam–Danielsson masking, and PI-line backprojection) |
+| [`KatNet/trajectory.py`](KatNet/trajectory.py), [`KatNet/functional.py`](KatNet/functional.py) | `katsevich()` free function and per-view cone-beam trajectory/surface helpers (independent implementation API-compatible with `diffct` v2 conventions; `diffct` not required) |
+| [`KatNet/layers/`](KatNet/layers) | Differentiable `nn.Module` wrappers for `CF1`–`CF6` filtering and chunked PI-line backprojection |
 | [`KatNet/train/`](KatNet/train) | Training and inference for the learnable Hilbert window ([guide](KatNet/train/README.md)) |
 | [`KatNet/dataset/`](KatNet/dataset) | Compatibility shims over `dicom_ct_pd`, Mayo manifest loaders, and PyTorch two-helix FFS resampling ([scanner cards](KatNet/dataset/scanner_cards/README.md)) |
 | [`KatNet/baseline/`](KatNet/baseline) | CLI reconstruction: Katsevich, Helical FDK, Rebin+FBP, WFBP, FS-Hybrid, SIRT, CGLS, PWLS-Huber, batch runs, and centre calibration |
 | [`KatNet/calibration/`](KatNet/calibration) | Detector column-centre estimation from measured projections, and the two-ROI HU calibration for Helical FDK and Rebin+FBP |
 | [`KatNet/correction/`](KatNet/correction) | Two-pass bone beam-hardening correction with its spectrum and NIST attenuation tables |
 | [`dicom_ct_pd/`](dicom_ct_pd) | Standalone pure-NumPy DICOM-CT-PD reader, scanner cards, calibration CSVs, and 3D vector-geometry adapter ([guide](dicom_ct_pd/README.md)) |
-| [`katnet_diffct/`](katnet_diffct) | Standalone Katsevich kernel following `diffct` v2 trajectory conventions ([guide](katnet_diffct/README.md)) |
 | [`docs/scanner_cards_and_calibration.md`](docs/scanner_cards_and_calibration.md) | Geometry calibration, custom scanner cards, and multi-GPU CGLS |
 | [`docs/ffs_two_helix.md`](docs/ffs_two_helix.md) | Flying focal spot as two interleaved helices (`--ffs two-helix`) |
 
@@ -342,8 +375,8 @@ See the [change log](CHANGELOG.md) for the CF4 filter loader, derivative checks,
 
 Released under the **Apache License 2.0**; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
-- The DICOM-CT-PD projection-reading utilities in `KatNet/dataset/read_proj.py` are adapted from [helix2fan](https://github.com/faebstn96/helix2fan) (Apache-2.0).
-- Iterative SIRT and CGLS baselines use [diffct](https://github.com/sypsyp97/diffct) (Apache-2.0).
+- The DICOM-CT-PD projection-reading utilities in `KatNet/dataset/read_proj.py` (and `dicom_ct_pd`) are adapted from [helix2fan](https://github.com/faebstn96/helix2fan) (Apache-2.0).
+- KatNet's per-view trajectory and detector-surface interface (`KatNet.katsevich`, `KatNet.trajectory`) is an independent Katsevich implementation **API-compatible with [diffct](https://github.com/sypsyp97/diffct) v2 trajectory and detector-surface conventions** (duck-typed tuples and callables; `diffct` is not required as a dependency for analytical Katsevich reconstruction), **not derived from `diffct`**. Iterative SIRT, CGLS, and PWLS-Huber baselines optionally invoke [diffct](https://github.com/sypsyp97/diffct) (Apache-2.0) as an external projector library.
 - Algorithm reference: [F. Noo et al., *Phys. Med. Biol.* 48(23), 2003](https://iopscience.iop.org/article/10.1088/0031-9155/48/23/001).
 
 ## Citation

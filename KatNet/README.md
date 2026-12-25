@@ -1,6 +1,6 @@
 # KatNet package
 
-[Layout](#layout) · [Learnable components](#learnable-reconstruction-components) ·
+[Install](#install) · [Layout](#layout) · [Learnable components](#learnable-reconstruction-components) ·
 [Python API](#python-api) · [Detector column centre](#learned-detector-column-centre-diffct) ·
 [Logging](#logging-and-geometry-diagnostics) · [Command line](#command-line-baselines)
 
@@ -12,8 +12,25 @@ projection DICOM -> dataset readers -> geometry
                  -> CF1 -> CF3/CF4/CF5/CF6 -> backprojection -> volume
 ```
 
+## Install
+
+From the repository root:
+
+```bash
+pip install -e .
+```
+
+This single editable install sets up `KatNet`, the bundled `dicom_ct_pd` reader (including its scanner cards and calibration CSVs), and the legacy `katnet_diffct` deprecation shim.
+
 ## Layout
 
+- `core/`: 6 pure analytical Katsevich kernel modules (`plan`, `filtering`,
+  `rebinning`, `pi_line`, `backprojection`, `windows`).
+- `trajectory.py`: per-view cone-beam trajectory and detector-surface helpers
+  (`helical_trajectory`, `cylindrical_surface`, `flat_surface`,
+  `extract_helix_geometry`, `clinical_ffs_offsets`, `HelixGeometry`).
+- `functional.py`: free-function `katsevich()` analytical cone-beam
+  reconstruction over per-view trajectories.
 - `model.py`: `torch.nn.Module` composition of the complete reconstruction.
 - `katnet_main.py`: functional `katsevich_reconstruct_pipeline` API.
 - `layers/`: CF filtering, frequency windows, weighting maps, and backprojection.
@@ -21,9 +38,12 @@ projection DICOM -> dataset readers -> geometry
 - `dataset/scanner_cards/`: scanner/data-specific geometry conventions behind
   the unchanged `build_geometry_dict` API; see its [README](dataset/scanner_cards/README.md).
 - `io.py`: shared scan loading, calibration, TIFF, and DICOM output.
-- `baseline/`: Katsevich, helical FDK, Rebin+FBP, SIRT and CGLS (through
-  diffct), centre calibration, and batch tools.
-- `calibration/`: detector column-centre estimation from the projections.
+- `baseline/`: Katsevich, helical FDK, Rebin+FBP, WFBP, FS-Hybrid, SIRT, CGLS,
+  and PWLS-Huber (iterative projectors via optional `diffct`), centre
+  calibration, and batch tools.
+- `calibration/`: detector column-centre estimation from the projections and
+  optional two-ROI HU calibration.
+- `correction/`: two-pass bone beam-hardening correction.
 - `train/`: mature CF4-window training/inference, optional learnable CF1,
   training losses, scheduling, plotting, and resource-report helpers.
 
@@ -82,6 +102,45 @@ reconstruction = katsevich_reconstruct_pipeline(
     device="cuda",
 )
 ```
+
+### Trajectory-based functional API
+
+For cone-beam geometries given as per-view `(src_pos, det_center, det_u_vec, det_v_vec)` frames and a detector-surface callback (`cylindrical_surface` or `flat_surface`):
+
+```python
+import numpy as np
+import torch
+from KatNet import (
+    katsevich,
+    helical_trajectory,
+    cylindrical_surface,
+    flat_surface,
+)
+
+angles = np.linspace(0.0, 4.0 * np.pi, 1152, endpoint=False)
+pitch = 64.0  # mm table feed per turn
+traj = helical_trajectory(
+    angles,
+    pitch * angles / (2.0 * np.pi),
+    sod=570.0,
+    sdd=1040.0,
+)
+surface = cylindrical_surface(1040.0)  # or flat_surface() for a flat panel
+
+sino = torch.zeros(1152, 736, 64, device="cuda")
+volume = katsevich(
+    sino,
+    traj,
+    (64, 256, 256),
+    detector_spacing=(1.0, 1.0),
+    voxel_spacing=0.5,
+    detector_surface=surface,
+    pitch=pitch,
+    window="shepp-logan",
+)
+```
+
+The trajectory and detector-surface API (`KatNet.katsevich`, `KatNet.trajectory`) is an independent Katsevich implementation that follows `diffct` v2 conventions for duck-typed interoperability rather than being derived from `diffct` (`diffct` is not required as a dependency for analytical Katsevich reconstruction). Legacy `import katnet_diffct` re-exports to `KatNet` and emits a `DeprecationWarning`.
 
 ## Learned detector column centre (diffct)
 
