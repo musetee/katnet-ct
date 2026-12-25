@@ -1,22 +1,29 @@
 """katsevich() acceptance tests: analytic phantom, KatNet parity, autograd."""
 
-import sys
-import warnings
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import torch
 
-from katnet_diffct import cylindrical_surface, helical_trajectory, katsevich
+from KatNet import cylindrical_surface, helical_trajectory, katsevich
 
-from phantom import (
-    WATER_MU,
-    analytic_projections,
-    ground_truth,
-    sphere,
-    water_cylinder,
-)
+try:
+    from tests.phantom import (
+        WATER_MU,
+        analytic_projections,
+        ground_truth,
+        sphere,
+        water_cylinder,
+    )
+except ModuleNotFoundError:
+    from phantom import (
+        WATER_MU,
+        analytic_projections,
+        ground_truth,
+        sphere,
+        water_cylinder,
+    )
 
 SOD, SDD = 570.0, 1040.0
 DU_MM, DV_MM = 0.014 * SDD, 12.0
@@ -129,8 +136,7 @@ def _katsevich_new(sino_uv, angles=None):
 
 
 def _katsevich_reference(sino_uv):
-    from KatNet.katnet_main import katsevich_reconstruct_pipeline
-    warnings.filterwarnings("ignore")
+    from KatNet import katsevich_reconstruct_pipeline
     out = katsevich_reconstruct_pipeline(
         sino_uv.transpose(1, 2).contiguous(),   # (views, rows, cols)
         _katnet_geometry(),
@@ -160,7 +166,7 @@ def test_parity_vs_katnet():
     pytest.importorskip("KatNet.katnet_main")
     sino = _sinogram(_scan()[0])
     _, angles, _ = _scan()
-    # Both katnet_diffct.katsevich and KatNet.katsevich_reconstruct_pipeline
+    # Both KatNet.katsevich and KatNet.katsevich_reconstruct_pipeline
     # return canonical (D, H, W) = (z, y, x) with no transpose.
     new = _katsevich_new(sino, angles=angles)
     ref = _katsevich_reference(sino)

@@ -1,4 +1,4 @@
-"""Property tests and bug-regression suite for the unified katnet_diffct kernel.
+"""Property tests and bug-regression suite for the unified KatNet.core kernel.
 
 Every bug fixed during the Mobius core unification is locked here so it cannot
 regress, alongside geometric invariants, linearity, and autograd checks.
@@ -12,25 +12,28 @@ import numpy as np
 import pytest
 import torch
 
-from katnet_diffct import (
+from KatNet import (
     KatsevichPlan,
     cylindrical_surface,
     flat_surface,
     helical_trajectory,
     katsevich,
 )
-from katnet_diffct.backprojection import backproject_chunk, katsevich_backproject
-from katnet_diffct.filtering import (
+from KatNet.core.backprojection import backproject_chunk, katsevich_backproject
+from KatNet.core.filtering import (
     SlidingFilteredCache,
     cf1_derivative_curve,
     cf1_derivative_flat,
     cf345_filter,
 )
-from katnet_diffct.pi_line import PiLineIndexTheta, find_lambda_range_by_pi_line
-from katnet_diffct.plan import build_cf5_gather_table, build_wk_index_map
-from katnet_diffct.windows import build_frequency_window
+from KatNet.core.pi_line import PiLineIndexTheta, find_lambda_range_by_pi_line
+from KatNet.core.plan import build_cf5_gather_table, build_wk_index_map
+from KatNet.core.windows import build_frequency_window
 
-from phantom import WATER_MU, analytic_projections, sphere, water_cylinder
+try:
+    from tests.phantom import WATER_MU, analytic_projections, sphere, water_cylinder
+except ModuleNotFoundError:
+    from phantom import WATER_MU, analytic_projections, sphere, water_cylinder
 
 
 def _make_scan_and_pixels(

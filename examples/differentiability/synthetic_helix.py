@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-from katnet_diffct import cylindrical_surface, helical_trajectory, katsevich
+from KatNet import cylindrical_surface, helical_trajectory, katsevich
 F64 = torch.float64
 SEED = 20261218
 

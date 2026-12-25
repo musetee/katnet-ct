@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import torch
 
-from katnet_diffct import (
+from KatNet import (
     clinical_ffs_offsets,
     cylindrical_surface,
     extract_helix_geometry,

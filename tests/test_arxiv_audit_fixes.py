@@ -1,4 +1,4 @@
-"""Regression tests covering the 6 arXiv peer-review audit fixes across KatNet and katnet_diffct."""
+"""Regression tests covering the 6 arXiv peer-review audit fixes across KatNet and KatNet.core."""
 
 from __future__ import annotations
 
@@ -36,9 +36,9 @@ from KatNet.dataset.read_proj import (
 from KatNet.dataset.scanner_cards import select_scanner_card
 from KatNet.dataset.scanner_cards.calibration import GeometryCalibration, NEUTRAL_CALIBRATION
 from KatNet.train.cf1_learnable import LearnableCF1Derivative
-from katnet_diffct import KatsevichPlan
-from katnet_diffct.filtering import cf1_derivative_curve, cf1_derivative_flat, cf345_filter
-from katnet_diffct.pi_line import find_lambda_range_by_pi_line
+from KatNet import KatsevichPlan
+from KatNet.core.filtering import cf1_derivative_curve, cf1_derivative_flat, cf345_filter
+from KatNet.core.pi_line import find_lambda_range_by_pi_line
 
 
 def _make_ctpd_header(
