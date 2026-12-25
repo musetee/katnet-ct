@@ -2,6 +2,16 @@ cff-version: 1.2.0
 message: "If you use KatNet in your research, please cite the accompanying manuscript."
 title: "KatNet: A Differentiable Katsevich Reconstruction Framework for Real Helical CT Projection Data"
 type: software
+version: 0.1.0
+date-released: "2026-12-25"
+doi: 10.5281/zenodo.25642919
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25642919
+    description: "Zenodo concept DOI (all versions)"
+  - type: doi
+    value: 10.5281/zenodo.25642920
+    description: "Zenodo archived release v0.1.0"
 repository-code: "https://github.com/musetee/katnet-ct"
 license: Apache-2.0
 authors:

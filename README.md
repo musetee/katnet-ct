@@ -10,6 +10,7 @@
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776ab?style=flat-square" alt="Python 3.11 | 3.12">
   <img src="https://img.shields.io/badge/PyTorch-2.5%20%7C%202.7-ee4c2c?style=flat-square" alt="PyTorch 2.5 | 2.7">
   <img src="https://img.shields.io/badge/Paper-Submitted%20to%20PMB-64748b?style=flat-square" alt="Paper: submitted to Physics in Medicine &amp; Biology">
+  <a href="https://doi.org/10.5281/zenodo.25642919"><img src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25642919-1d4ed8?style=flat-square" alt="DOI: 10.5281/zenodo.25642919"></a>
 </p>
 
 <p align="center">
@@ -392,6 +393,8 @@ If you use KatNet in your research, please cite the accompanying manuscript (see
   note    = {Submitted}
 }
 ```
+
+The archived software release is deposited on Zenodo (`v0.1.0`: [`10.5281/zenodo.25642920`](https://doi.org/10.5281/zenodo.25642920); concept DOI for all versions: [`10.5281/zenodo.25642919`](https://doi.org/10.5281/zenodo.25642919)).
 
 ## Funding
 
