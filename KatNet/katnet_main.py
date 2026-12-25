@@ -17,18 +17,14 @@ import numpy as np
 import torch
 from tqdm import tqdm
 
-from ._kernel import ensure_kernel_importable
+from .core.filtering import SlidingFilteredCache
+from .core.plan import KatsevichPlan, as_1d_tensor
 from .io import _save_slice_dicom
 from .layers.backprojection import KatsevichBackprojectionGPU
 from .layers.cf1 import DifferentiableCF1Curve, DifferentiableCF1Flat
 from .layers.cf345 import CF345MergedModule
 from .layers.weighting import _build_td_mask, _build_wk_index_map
 from .logging_utils import is_console_logging_enabled
-
-ensure_kernel_importable()
-
-from katnet_diffct.filtering import SlidingFilteredCache
-from katnet_diffct.plan import KatsevichPlan, as_1d_tensor
 
 logger = logging.getLogger(__name__)
 

@@ -7,15 +7,15 @@ import math
 
 import torch
 
-from .backprojection import katsevich_backproject
-from .filtering import (
+from .core.backprojection import katsevich_backproject
+from .core.filtering import (
     SlidingFilteredCache,
     cf1_derivative_curve,
     cf1_derivative_flat,
     cf345_filter,
 )
-from .geometry import extract_helix_geometry
-from .plan import KatsevichPlan
+from .core.plan import KatsevichPlan
+from .trajectory import extract_helix_geometry
 
 logger = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 """Rebinning index map and Tam-Danielsson mask wrappers.
 
-Delegates all math to ``katnet_diffct.plan``; optional Plotly HTML plotting is
+Delegates all math to ``KatNet.core.plan``; optional Plotly HTML plotting is
 imported lazily only when ``save_plot=True``.
 """
 
@@ -12,11 +12,7 @@ import numpy as np
 import torch
 
 from .. import utils
-from .._kernel import ensure_kernel_importable
-
-ensure_kernel_importable()
-
-from katnet_diffct.plan import build_td_mask, build_wk_index_map
+from ..core.plan import build_td_mask, build_wk_index_map
 
 
 def _build_wk_index_map(

@@ -6,13 +6,9 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from .._kernel import ensure_kernel_importable
+from ..core.filtering import cf345_filter
+from ..core.plan import KatsevichPlan, as_1d_tensor
 from .frequency_windows import _build_frequency_window  # noqa: F401 (compat re-export)
-
-ensure_kernel_importable()
-
-from katnet_diffct.filtering import cf345_filter
-from katnet_diffct.plan import KatsevichPlan, as_1d_tensor
 
 
 class CF345MergedModule(nn.Module):
