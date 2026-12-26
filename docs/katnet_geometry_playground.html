@@ -160,6 +160,14 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
 @media(max-width:380px){.figures{font-size:11px}#weights{font-size:12px}#weights th{font-size:11px}}
 @media(min-width:801px){#mobileSweep{display:none}}
 @media(max-width:800px){#mobileSweep{color:var(--amber)}}
+.tdNotes{margin-top:16px}
+#tdView .diag{margin:8px 0 0;padding-top:10px}
+#tdView .readouts{margin-top:10px}
+#tdView .controls{margin-top:10px}
+@media(max-width:520px){
+ .figures .wideNav{display:none}
+ #tdView h1{font-size:clamp(23px,6.7vw,34px)}
+}
 </style>
 </head>
 <body>
@@ -182,9 +190,10 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
 <main>
   <nav class="figures" aria-label="Geometry views">
     <a href="#geometry">κ-planes</a>
-    <a href="#pi-line">PI uniqueness</a>
-    <a href="#3pi">3π lines</a>
-    <a href="#crossings">1 ↔ 3 crossings</a>
+    <a href="#pi-line">PI<span class="wideNav"> uniqueness</span></a>
+    <a href="#3pi">3π<span class="wideNav"> lines</span></a>
+    <a href="#crossings">1 ↔ 3<span class="wideNav"> crossings</span></a>
+    <a href="#td-window">TD window</a>
   </nav>
   <div id="original">
   <div class="intro">
@@ -408,6 +417,68 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
           <code>Bᵢ(s) = sgn(ξ·y′(s)) sgn(ξ·eᵢ)</code>
           The first three columns after the source show signs. Average the two products at each source, then sum. This is the two-filter proof. The <a href="#geometry">κ-plane view</a> uses a separate single filter.
           <code>Katsevich (2002) · SIAM, Fig. 3, Eqs. 2.29–2.34</code></div>
+      </div>
+    </details>
+  </div>
+  <div class="figure" id="tdView" hidden>
+    <div class="intro">
+      <h1>Tam–Danielsson window</h1>
+      <p>Use a detector mask to select rays for backprojection instead of solving for each voxel’s PI endpoints. The mask cannot restore missing views.</p>
+    </div>
+    <div class="stage">
+      <section>
+        <div class="heading"><h2><i>a</i>Source on the helix</h2><span>Drag to orbit</span></div>
+        <canvas id="tdHelix" class="orbit" aria-label="Moving source, ray through the voxel, PI arc and rotating flat detector"></canvas>
+        <div class="toolbar">
+          <button id="sweepTD"></button>
+          <div class="switches"><button id="tdStart">PI start</button><button id="tdEnd">PI end</button></div>
+          <button id="tdHelixReset">Reset view ↺</button>
+        </div>
+        <label><span class="row">Source angle s<output id="tdAngle" class="accent"></output></span>
+          <input type="range" id="tdPosition" class="accent" min="0" max="1" step=".0001">
+        </label>
+        <div class="controls">
+          <label><span class="row">Voxel radius ρ<output id="tdRadiusOut"></output></span><input id="tdRadius" type="range" min="0" max=".4" step=".01" value=".36"></label>
+          <label><span class="row">Azimuth φ<output id="tdPhiOut"></output></span><input id="tdPhi" type="range" min="-180" max="180" value="-130"></label>
+        </div>
+        <div class="readouts">
+          <div><strong id="tdLo"></strong>PI start · rad</div>
+          <div><strong id="tdHi"></strong>PI end · rad</div>
+          <div><strong id="tdPIState"></strong>Source vs PI arc</div>
+        </div>
+      </section>
+      <section>
+        <div class="heading"><h2><i>b</i>Flat detector</h2><span>Backprojection weight</span></div>
+        <canvas id="tdPanel" aria-label="Projected voxel moving between upper and lower TD boundaries on a detector weight map"></canvas>
+        <div class="toolbar">
+          <div class="switches"><button id="tdHard">Hard mask</button><button id="tdTaper">Tapered edges</button></div>
+          <button id="tdGuides" aria-pressed="false">Trace bounds</button>
+        </div>
+        <div class="row"><span>Filtered projection × mask</span><output id="tdProduct" class="accent"></output></div>
+        <p id="tdMeaning" class="diag"></p>
+        <div class="readouts">
+          <div><strong id="tdCoords"></strong>Projection (u, w)</div>
+          <div><strong id="tdInside"></strong>TD window</div>
+          <div><strong class="active" id="tdValue"></strong>Weight M</div>
+        </div>
+      </section>
+    </div>
+    <div class="notes tdNotes">
+      <div><h3>One ray, two tests</h3>As s increases, the source enters the blue PI arc when the projected voxel crosses the upper edge. It leaves at the lower edge. The two tests agree for an ideal hard window on a constant-pitch helix. The PI arc is shown here for comparison.<code>s ∈ [s₋, s₊]  ⇔  x̂(s) ∈ TD</code></div>
+      <div><h3>Where the mask acts</h3>The <a href="#geometry">κ-plane</a> sets the filtering direction. Filtering may use samples outside the TD window. KatNet’s TD option multiplies the filtered projection by a detector mask before backprojection.<code>CF1–CF6 → M(u, w) × g₆(s, u, w) → BP</code></div>
+    </div>
+    <details>
+      <summary>How the adjacent turns form the window</summary>
+      <div class="notes">
+        <div><h3>Project two points in one column</h3>Choose <strong>Trace bounds</strong>. Two dashed rays pass through helix points on the previous and next turns. Their projections bound the selected detector column. Coordinates are divided by the source-to-detector distance.
+          <code>y(s) = (cos s, sin s, ks), k = H/(2π)</code>
+          <code>Δ₊ = π − 2 atan u, Δ₋ = Δ₊ − 2π</code>
+          <code>w±(u) = k Δ± / (1 − cos Δ±)</code>
+          Katsevich (2004), §2, Eq. 2.5 and Figs. 1–2.</div>
+        <div><h3>From a window to a matrix</h3>Sample the window at detector pixel centers to make a matrix shared by all views. The hard mask is one between the curves and zero outside. Tapering changes the weight linearly across each edge. The geometric test stays fixed.
+          <code>M = 1 if w₋ ≤ w ≤ w₊, else 0</code>
+          The example uses a 72 × 48 grid. Tapered mode spans three rows on each side of an edge. The readout evaluates the continuous mask at x̂. Sampling, interpolation and tapering can give different numerical weights from explicit PI integration.
+        </div>
       </div>
     </details>
   </div>
@@ -1224,6 +1295,140 @@ function drawFlat(row) {
 }
 
 const text=(id,value)=>{$(id).textContent=value};
+// Tam–Danielsson window. The PI calculation provides the comparison
+// and sets the sweep range. Only detector coordinates enter the mask.
+const td={r:.36,phi:-130*PI/180,z:0,position:.27,taper:false,guides:false};
+const panelU=.6, panelW=.9, panelRows=48, panelCols=72;
+function tdProjection(p,s) {
+  const depth=1-p.r*cos(p.phi-s);
+  return [p.r*sin(p.phi-s)/depth,(p.z-k*s)/depth];
+}
+function tdEdges(u) {
+  return tdBounds(Math.atan(u),H,'flat').map(w=>w/SDD);
+}
+function tdWeight([u,w],taper) {
+  const [low,high]=tdEdges(u);
+  const gap=Math.min(w-low,high-w);
+  if(!taper) return Number(gap>=-1e-12);
+  const width=3*2*panelW/panelRows;
+  return Math.max(0,Math.min(1,.5+gap/(2*width)));
+}
+function tdRange(p) {
+  const {lo,hi}=unique(p), start=lo-.5, end=hi+.5;
+  return {lo,hi,start,end,entry:(lo-start)/(end-start),exit:(hi-start)/(end-start)};
+}
+function tdFrame(p) {
+  const range=tdRange(p);
+  const {lo,hi,start,end}=range;
+  const s=start+(end-start)*p.position, uv=tdProjection(p,s);
+  const inArc=s>=lo-1e-12 && s<=hi+1e-12;
+  const inWindow=!!tdWeight(uv,false);
+  const value=tdWeight(uv,p.taper);
+  return {...range,s,uv,inArc,inWindow,value};
+}
+
+const tdCamera=camera('tdHelix',.10,-.53);
+function drawTDHelix(p,f) {
+  const {s,lo,hi,uv}=f, y=source(s);
+  // A point (u,w) corresponds to the ray −e_r + u e_t + w e_z.
+  const distance=1.5; // Beyond every voxel in the illustrated cylinder.
+  const panel=([u,w])=>[y[0]-distance*(cos(s)+u*sin(s)),y[1]+distance*(u*cos(s)-sin(s)),y[2]+distance*w];
+  const corners=[[-panelU,-panelW],[panelU,-panelW],[panelU,panelW],[-panelU,panelW]].map(panel);
+  const d=scene('tdHelix',tdCamera,{lo,hi},corners,0,[-turn,turn]);
+  const voxel=[p.r*cos(p.phi),p.r*sin(p.phi),p.z];
+  const bounds=i=>samples(-panelU,panelU,u=>panel([u,tdEdges(u)[i]]),64);
+  const upper=bounds(1),lower=bounds(0);
+  d.path(corners,'#81939a99',1,[],'#acd2e609');
+  d.path([...upper,...lower.slice().reverse()],'transparent',1,[],'#acd2e61c');
+  for(const edge of [upper,lower]) d.path(edge,ice,1.35);
+  d.path(d.arc,ice,3);
+  d.endpoints(ice,['s₋','s₊']);
+  if(p.guides) {
+    const u=uv[0];
+    tdEdges(u).forEach((w,i)=>{
+      const delta=(i?PI:-PI)-2*Math.atan(u), other=source(s+delta);
+      const hit=panel([u,w]);
+      const far=1-cos(delta)>distance?other:hit;
+      d.path([y,far],ice,1.2,[4,4]);
+      d.mark(other,i?'next':'previous',ice,4,-7,i?-11:12);
+      d.mark(hit,'',ice,4);
+    });
+  }
+  d.path([y,panel(uv)],gold,2.1);
+  d.mark(y,'source',gold,6,9,-12);
+  d.mark(voxel,'voxel x',ink,5.5,9,13);
+  d.mark(panel(uv),'x̂',gold,5,-8,-10);
+}
+
+// Cache the two pixel masks. Only the projected ray changes with the view.
+function tdMatrix(taper) {
+  const grid=document.createElement('canvas');
+  grid.width=panelCols;grid.height=panelRows;
+  const ctx=grid.getContext('2d');
+  for(let j=0;j<panelRows;j++) for(let i=0;i<panelCols;i++) {
+    const u=panelU*(2*(i+.5)/panelCols-1), w=panelW*(1-2*(j+.5)/panelRows);
+    ctx.fillStyle='rgba(172,210,230,'+(.2*tdWeight([u,w],taper))+')';
+    ctx.fillRect(i,j,1,1);
+  }
+  return grid;
+}
+const tdMatrices=[tdMatrix(false),tdMatrix(true)];
+function drawTDPanel(p,f) {
+  const {ctx,line,label,dot,point,clip,L,R,T,B}=plotBox('tdPanel',-panelU,panelU,-panelW,panelW,
+    [-.6,-.3,0,.3,.6],[-.9,-.45,0,.45,.9],'Detector column u','w');
+  const [u]=f.uv, [x,y]=point(f.uv);
+  const trace=(a,b)=>samples(a,b,t=>point(tdProjection(p,t)),80);
+  clip(()=>{
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(tdMatrices[Number(p.taper)],L,T,R-L,B-T);
+    for(const i of [0,1]) {
+      line(samples(-panelU,panelU,t=>point([t,tdEdges(t)[i]])),ice,1.8);
+    }
+    line(trace(f.start,f.lo),gold,1.4,[3,4]);
+    line(trace(f.lo,f.hi),gold,1.8);
+    line(trace(f.hi,f.end),gold,1.4,[3,4]);
+    line([[x,T],[x,B]],p.guides?ink:'#f3f0e959',1,[3,4]);
+    for(const w of tdEdges(u)) dot(point([u,w]),ice,p.guides?5:3.5);
+    dot([x,y],gold,6,ink);
+  });
+  label([L+5,point([-.57,tdEdges(-.57)[1]])[1]-14],'Upper · Γ₊₁',ice,'left');
+  label([R-4,point([.57,tdEdges(.57)[0]])[1]+14],'Lower · Γ₋₁',ice,'right');
+  label([x+12,y-11],'x̂',gold,'left',true);
+  label([R,10],'Gold · voxel path',gold,'right');
+}
+function renderTD() {
+  const f=tdFrame(td), [u,w]=f.uv;
+  drawTDHelix(td,f);
+  drawTDPanel(td,f);
+  const a=f.entry*100, b=f.exit*100;
+  $('tdPosition').style.setProperty('--track','linear-gradient(to right,#505557 '+a+'%,var(--ice) '+a+'% '+b+'%,#505557 '+b+'%)');
+  $('tdPosition').value=td.position;
+  text('tdAngle',fixed(f.s)+' rad');
+  text('tdLo',fixed(f.lo));text('tdHi',fixed(f.hi));
+  text('tdRadiusOut',fixed(td.r,2));text('tdPhiOut',fixed(td.phi*180/PI,0)+'°');
+  text('tdPIState',f.inArc?'Inside':'Outside');
+  text('tdInside',f.inWindow?'Inside':'Outside');
+  text('tdCoords',fixed(u,2)+', '+fixed(w,2));
+  text('tdValue',fixed(f.value,2));
+  text('tdProduct',fixed(f.value,2)+' × g₆');
+  for(const [id,on] of [['tdHard',!td.taper],['tdTaper',td.taper],['tdGuides',td.guides]]) {
+    $(id).classList.toggle('active',on);
+    $(id).setAttribute('aria-pressed',on);
+  }
+  text('tdMeaning',td.guides?'The dashed rays project the adjacent turns onto this column. The two blue edges bound the window.':
+    td.taper?'The mask fades across each boundary. A ray on either edge gets half weight.':
+    'The blue band keeps the filtered sample. Outside the band, the sample contributes zero to backprojection.');
+}
+$('tdPosition').oninput=e=>{stopForEdit();td.position=Number(e.target.value);render()};
+$('tdRadius').oninput=e=>{stopForEdit();td.r=Number(e.target.value);render()};
+$('tdPhi').oninput=e=>{stopForEdit();td.phi=Number(e.target.value)*PI/180;render()};
+for(const [id,key] of [['tdStart','entry'],['tdEnd','exit']]) {
+  $(id).onclick=()=>{stopForEdit();td.position=tdRange(td)[key];render()};
+}
+$('tdHard').onclick=()=>{td.taper=false;render()};
+$('tdTaper').onclick=()=>{td.taper=true;render()};
+$('tdGuides').onclick=()=>{td.guides=!td.guides;render()};
+
 const example=long=>({r:long ? .4 : .52,phi:long?PI:-PI/6,z:long ? 0 : .15*H});
 const points={'pi-line':example(false),'3pi':example(true)};
 let view, fraction=.33, snapped=false, choice=1, m=1.36, selected=0;
@@ -1231,6 +1436,7 @@ const longView=()=>view==='3pi';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // Keep one animation clock. Each view retains its place and pause state.
 const motion={
+  'td-window': {dir:1, buttons:['sweepTD'], label:'Sweep source'},
   geometry: {dir:1, buttons:['btnPlayPsi'], label:'Sweep κ-planes'},
   'pi-line': {dir:1, buttons:['sweepChord','mobileSweep'], label:'Sweep chords'},
   '3pi': {dir:1, buttons:['sweepLong','mobileSweep'], label:'Sweep 3π'},
@@ -1304,7 +1510,10 @@ function advance(now) {
     updateAll();
     return;
   }
-  if(longView()) {
+  if(view==='td-window') {
+    const {entry,exit}=tdRange(td);
+    td.position=sweep(td.position,0,1,13500,dt,[entry,exit]);
+  } else if(longView()) {
     tour.theta=sweep(tour.theta,-limit,limit,15500,dt,[-mergeAngle,-foldAngle,foldAngle,mergeAngle]);
     points[view].z=longHeight(tour.theta);
   } else if(view==='crossings') {
@@ -1469,7 +1678,8 @@ $('touch').onclick=()=>pivot(critical,1);
 $('three').onclick=()=>pivot(1.48);
 
 function render() {
-  if(view==='crossings') renderPlanes();
+  if(view==='td-window') renderTD();
+  else if(view==='crossings') renderPlanes();
   else if(view==='pi-line' || longView()) renderChords();
 }
 const links=[...document.querySelectorAll('.figures a')];
@@ -1481,6 +1691,7 @@ function changeView() {
     if(a.hash==='#'+view) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   }
+  $('tdView').hidden=view!=='td-window';
   $('original').hidden=view!=='geometry';
   $('chords').hidden=!points[view];
   $('planes').hidden=view!=='crossings';
