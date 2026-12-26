@@ -319,7 +319,7 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
         <div class="heading"><h2><i>a</i>Chords through the cylinder</h2><span>Drag to orbit</span></div>
         <canvas id="lift" class="orbit" aria-label="Source helix, chord endpoints and voxel"></canvas>
         <div class="toolbar">
-          <div class="switches"><button id="mobileSweep"></button><button id="axis">On axis</button><button id="offset">Off axis</button><button id="foldCase">Tangency</button></div>
+          <button id="mobileSweep"></button><div class="switches"><button id="axis">On axis</button><button id="offset">Off axis</button><button id="foldCase">Tangency</button></div>
           <button id="liftReset">Reset view ↺</button>
         </div>
         <div class="controls">
@@ -342,7 +342,7 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
           <label><span class="row">Mean angle θ<output id="thetaOut" class="accent"></output></span><input id="theta" class="accent" type="range" min="0" max="1" step=".0001"></label>
         </div>
         <div id="rootControls">
-          <div class="toolbar"><span>Inspect chord</span><div class="switches" id="rootChoices"></div></div>
+          <div class="toolbar"><button id="sweepLong"></button><div class="switches" id="rootChoices"></div></div>
           <div class="row"><span id="count"></span><output id="mean"></output></div>
         </div>
         <div class="readouts">
@@ -749,7 +749,7 @@ function updateAll() {
   document.getElementById('vZ').textContent = vz.toFixed(2);
   document.getElementById('vP').textContent = pitch.toFixed(2);
   document.getElementById('vLam').textContent = `${lamDeg}°`;
-  document.getElementById('vPsi').textContent = `${psiDeg >= 0 ? '+' : ''}${psiDeg}°`;
+  document.getElementById('vPsi').textContent = `${Math.round(psiDeg) >= 0 ? '+' : ''}${Math.round(psiDeg)}°`;
 
   const pi = solvePiLine(vx, vy, vz, pitch);
   const spanDeg = ((pi.st - pi.sb) * 180) / Math.PI;
@@ -852,7 +852,6 @@ document.getElementById('slZ').addEventListener('input', e => { vz = Number(e.ta
 document.getElementById('slP').addEventListener('input', e => { pitch = Number(e.target.value) / 100; updateAll(); });
 document.getElementById('slLam').addEventListener('input', e => { lamDeg = Number(e.target.value); updateAll(); });
 document.getElementById('slPsi').addEventListener('input', e => {
-  if(sweepTimer) document.getElementById('btnPlayPsi').click();
   psiDeg = Number(e.target.value);
   updateAll();
 });
@@ -871,21 +870,6 @@ document.getElementById('btnFlat').onclick = () => {
 };
 document.getElementById('btnMuteKappa').onclick = () => { exactKappa = !exactKappa; updateAll(); };
 document.getElementById('btnResetView').onclick = () => { camYaw = initialView.yaw; camPitch = initialView.pitch; updateAll(); };
-
-let sweepTimer = null;
-document.getElementById('btnPlayPsi').onclick = () => {
-  const btn = document.getElementById('btnPlayPsi');
-  if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; btn.className = 'pbtn'; btn.textContent = '▷ Sweep κ-planes'; return; }
-  btn.className = 'pbtn active-amber'; btn.textContent = 'Stop sweep';
-  let dir = 1;
-  sweepTimer = setInterval(() => {
-    psiDeg += dir * 3;
-    if (psiDeg >= 105) { psiDeg = 105; dir = -1; }
-    if (psiDeg <= -105) { psiDeg = -105; dir = 1; }
-    document.getElementById('slPsi').value = psiDeg;
-    updateAll();
-  }, 55);
-};
 
 cv3d.addEventListener('pointerdown', e => { cv3d.setPointerCapture(e.pointerId); dragging = true; lastMX = e.clientX; lastMY = e.clientY; });
 cv3d.addEventListener('lostpointercapture', () => { dragging = false; });
@@ -979,8 +963,8 @@ function filterAt(s,m) {
 // Long chords can fold back in height. Split at every stationary point,
 // including translates across the ends of the unwrapped plotting interval.
 const fold = zero(a=>sin(a)-a*cos(a),PI,1.5*PI);
-function longChords(p) {
-  const center = p.z/k, lo = center-turn, hi = center+turn;
+function longChords(p,center=p.z/k) {
+  const lo = center-turn, hi = center+turn;
   const cuts = [lo,hi], roots = [];
   if (p.r >= -cos(fold)) {
     const delta = acos(cos(fold)/p.r);
@@ -1097,12 +1081,12 @@ function scene(id,cam,c,extra=[],inset=0,interval=null) {
   return {w,h,line,label,dot,arrow,project,path,mark,arc,endpoints};
 }
 
-function drawChord(p,c,long,others) {
+function drawChord(p,c,long,others,touring) {
   const x=p.r*cos(p.phi), y=p.r*sin(p.phi);
   const voxel=[x,y,p.z], lifted=[x,y,c.z];
   const size=Math.min(60,$('lift').clientWidth*.115);
   const inset=long?0:2*size;
-  const interval=long ? [Math.min(...others.map(o=>o.lo))-.45,Math.max(...others.map(o=>o.hi))+.45]
+  const interval=touring ? [-8.4,8.4] : long ? [Math.min(...others.map(o=>o.lo))-.45,Math.max(...others.map(o=>o.hi))+.45]
     : [p.z/k-turn,p.z/k+turn];
   const s=scene('lift',liftCamera,c,[voxel],inset,interval);
   const color=long && c.alpha<PI ? ice : gold;
@@ -1150,8 +1134,8 @@ function plotBox(id,xmin,xmax,ymin,ymax,xticks,yticks,xlabel,ylabel) {
   return {...d,point,clip,L,R,T,B};
 }
 
-function drawHeight(p,c,short,branch) {
-  const long=!!branch, center=p.z/k, range=long?turn:PI;
+function drawHeight(p,c,short,branch,center) {
+  const long=!!branch, range=long?turn:PI;
   const lo=center-range, hi=center+range;
   const heights=(a,b,l)=>samples(a,b,t=>[t,chord(p,t,l).z/H],240);
   const blue=heights(lo,hi,false), amber=long?heights(lo,hi,true):[];
@@ -1173,14 +1157,18 @@ function drawHeight(p,c,short,branch) {
   const [a,b]=point([c.theta,c.z/H]);
   line([[a,T],[a,B]],long?(c===short?ice:gold):gold,1,[3,4]);
   if(!long) line([[a,b],[a,target]],gold,2.4);
-  const mark=(root,name,color,dy)=>{
+  const mark=(root,name,color,dy,dx=0)=>{
     const q=point([root.theta,root.z/H]);
     const shared=long && root===short && branch.roots.some(o=>abs(o.theta-short.theta)<.01);
     dot(q,color,shared?8:root===c?6:5,root===c?ink:bg);
-    label([q[0],q[1]+dy],name,color,'center',true);
+    label([q[0]+dx,q[1]+dy],name,color,'center',true);
   };
   mark(short,long?'1π':'PI-line',ice,-17);
-  if(long) branch.roots.forEach((root,i)=>mark(root,String(i+1),gold,18));
+  if(long) branch.roots.forEach((root,i,roots)=>{
+    const gap=j=>roots[j]?abs(root.theta-roots[j].theta)*(R-L)/(hi-lo):Infinity;
+    const dx=(Math.max(0,20-gap(i-1))-Math.max(0,20-gap(i+1)))/2;
+    mark(root,String(i+1),gold,18,dx);
+  });
   else dot([a,b],gold,5);
 }
 
@@ -1241,26 +1229,108 @@ const points={'pi-line':example(false),'3pi':example(true)};
 let view, fraction=.33, snapped=false, choice=1, m=1.36, selected=0;
 const longView=()=>view==='3pi';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let playing=false, frame, last, direction=1;
-function play(run) {
+// Keep one animation clock. Each view retains its place and pause state.
+const motion={
+  geometry: {dir:1, buttons:['btnPlayPsi'], label:'Sweep κ-planes'},
+  'pi-line': {dir:1, buttons:['sweepChord','mobileSweep'], label:'Sweep chords'},
+  '3pi': {dir:1, buttons:['sweepLong','mobileSweep'], label:'Sweep 3π'},
+  crossings: {dir:-1, buttons:['sweepPlane'], label:'Sweep plane'}
+};
+let frame, last;
+function schedule() {
   cancelAnimationFrame(frame);
-  playing=run;
-  for(const id of ['sweepChord','mobileSweep']) text(id,run?'Pause sweep':'▷ Sweep chords');
-  text('sweepPlane',run?'Pause sweep':'▷ Sweep plane');
   last=null;
-  if(run) frame=requestAnimationFrame(advance);
+  if(motion[view].running && !document.hidden) frame=requestAnimationFrame(advance);
+}
+function play(run) {
+  const state=motion[view];
+  state.running=run;
+  for(const id of state.buttons) {
+    text(id,run?'Pause sweep':'▷ '+(longView() && !tour?'Play example':state.label));
+    $(id).classList.toggle('active-amber',run);
+  }
+  schedule();
+}
+
+// Follow a continuous chord through the folds, rather than interpolating
+// endpoints of distinct roots. The voxel moves only in height.
+const foldAngle=PI-acos(cos(fold)/example(true).r);
+const limit=2.55;
+const longHeight=t=>chord(example(true),t,true).z;
+const mergeAngle=zero(t=>longHeight(t)-longHeight(-foldAngle),foldAngle,limit);
+function startTour() {
+  const p=points['3pi']=example(true);
+  return {theta:longChords(p).roots[0].theta};
+}
+let tour=startTour();
+function stopForEdit() {
+  if(longView()) tour=null;
+  motion[view].hold=0;
+  play(false);
+}
+
+// Ease into each landmark and land on the exact solution
+// even when a frame would otherwise skip over a tangency.
+function sweep(value,lo,hi,ms,dt,stops=[]) {
+  const state=motion[view];
+  const distance=Math.min(hi-value,value-lo,...stops.map(t=>abs(t-value)));
+  const speed=Math.max(.18,Math.min(1,Math.sqrt(Math.max(0,distance)/(.025*(hi-lo)))));
+  const next=value+state.dir*speed*(hi-lo)*dt/ms;
+  for(const stop of stops) {
+    if((stop-value)*state.dir>0 && (next-stop)*state.dir>=0) {
+      state.hold=1050;
+      return stop;
+    }
+  }
+  if(next>=hi || next<=lo) {
+    state.dir=next>=hi?-1:1;
+    return next>=hi?hi:lo;
+  }
+  return next;
 }
 function advance(now) {
+  const state=motion[view];
   const dt=last===null?0:Math.min(60,now-last);
   last=now;
-  const planes=view==='crossings';
-  let v=(planes?(m-.8)/.68:fraction)+direction*dt/11000;
-  if(v>=1 || v<=0) {direction=v>=1?-1:1;v=Math.max(0,Math.min(1,v))}
-  if(planes) m=.8+.68*v;
-  else {snapped=false;fraction=v}
-  render();
   frame=requestAnimationFrame(advance);
+  if(!dt) return;
+  if(state.hold>0) {
+    state.hold-=dt;
+    return;
+  }
+  if(view==='geometry') {
+    psiDeg=sweep(psiDeg,-105,105,6200,dt);
+    $('slPsi').value=Math.round(psiDeg);
+    updateAll();
+    return;
+  }
+  if(longView()) {
+    tour.theta=sweep(tour.theta,-limit,limit,15500,dt,[-mergeAngle,-foldAngle,foldAngle,mergeAngle]);
+    points[view].z=longHeight(tour.theta);
+  } else if(view==='crossings') {
+    m=sweep(m,.8,1.48,11000,dt,[critical]);
+  } else {
+    const p=points[view], fit=.5+(unique(p).theta-p.z/k)/turn;
+    fraction=sweep(fraction,0,1,14500,dt,[fit]);
+    snapped=fraction===fit;
+  }
+  render();
 }
+function toggleMotion() {
+  const state=motion[view];
+  if(longView() && !tour) {
+    tour=startTour();
+    state.dir=1;
+    render();
+  }
+  play(!state.running);
+}
+for(const state of Object.values(motion)) {
+  for(const id of state.buttons) $(id).onclick=toggleMotion;
+}
+$('slPsi').addEventListener('input',stopForEdit);
+document.addEventListener('visibilitychange',schedule);
+
 function buttons(id,names,index,onSelect) {
   const group=$(id);
   if(group.dataset.names!==names.join('|')) {
@@ -1268,7 +1338,7 @@ function buttons(id,names,index,onSelect) {
     group.replaceChildren(...names.map((name,i)=>{
       const button=document.createElement('button');
       button.textContent=name;
-      button.onclick=()=>{play(false);onSelect(i);render()};
+      button.onclick=()=>{stopForEdit();onSelect(i);render()};
       return button;
     }));
   }
@@ -1280,17 +1350,26 @@ function buttons(id,names,index,onSelect) {
 
 function renderChords() {
   const p=points[view], long=longView(), short=unique(p);
-  const branch=long?longChords(p):null;
+  // For the animated example |z/k| < 1.5 and |α v/sin α| < 2.3.
+  // All roots therefore stay inside a fixed ±2π plot throughout the tour.
+  const touring=long && !!tour;
+  const center=touring?0:p.z/k;
+  const branch=long?longChords(p,center):null;
   let c, others=[];
   if(long) {
     others=[short,...branch.roots];
-    choice=Math.min(choice,others.length-1);
+    if(touring) {
+      choice=1;
+      for(let i=2;i<others.length;i++)
+        if(abs(others[i].theta-tour.theta)<abs(others[choice].theta-tour.theta)) choice=i;
+    } else choice=Math.min(choice,others.length-1);
     c=others[choice];
     buttons('rootChoices',['1π',...branch.roots.map((_,i)=>'3π · '+(i+1))],choice,i=>choice=i);
     const n=branch.roots.length;
     text('count','1 short chord · '+n+' long chord'+(n>1?'s':''));
     text('mean','θ = '+fixed(c.theta)+' rad');
     text('chordNote',(branch.roots.some(o=>o.stationary)?'Two solutions merge at a stationary point. ':
+      touring?'Follow the gold chord as the voxel moves vertically. ':
       !p.r?'On axis the spans are π and 3π. ': 'Off axis, the long span can differ from 3π. ')+
       (branch.cuts.length>2?'Hollow circles mark stationary heights. ':'')+'Select a root to follow its arc and endpoints.');
   } else {
@@ -1311,25 +1390,30 @@ function renderChords() {
   text('rise',fixed(c.alpha/PI));
   text('currentZ',fixed(c.z/H));text('errorZ',signed((c.z-p.z)/H,4));
   text('derivative',signed((1-p.r*p.r)*(sin(c.alpha)-c.alpha*cos(c.alpha))/(turn*sin(c.alpha)**3),4));
-  drawChord(p,c,long,others);
-  drawHeight(p,c,short,branch);
+  drawChord(p,c,long,others,touring);
+  drawHeight(p,c,short,branch,center);
 }
 for(const [id,key,unit] of [['rho','r',1],['phi','phi',PI/180],['height','z',H]]) {
-  $(id).oninput=e=>{play(false);points[view][key]=Number(e.target.value)*unit;render()};
+  $(id).oninput=e=>{stopForEdit();points[view][key]=Number(e.target.value)*unit;render()};
 }
-$('axis').onclick=()=>{play(false);points[view]={r:0,phi:0,z:0};choice=1;snapped=true;render()};
-$('offset').onclick=()=>{play(false);points[view]=example(longView());choice=1;snapped=false;fraction=.33;render()};
+function preset(onAxis) {
+  stopForEdit();
+  points[view]=onAxis?{r:0,phi:0,z:0}:example(longView());
+  if(longView()) choice=1;
+  else {snapped=onAxis;fraction=.33}
+  render();
+}
+$('axis').onclick=()=>preset(true);
+$('offset').onclick=()=>preset(false);
 $('foldCase').onclick=()=>{
-  play(false);
+  stopForEdit();
   const p=points[view]=example(true);
-  const t=PI-acos(cos(fold)/p.r);
-  p.z=chord(p,t,true).z;
+  p.z=chord(p,foldAngle,true).z;
   choice=longChords(p).roots.findIndex(o=>o.stationary)+1;
   render();
 };
-$('theta').oninput=e=>{play(false);snapped=false;fraction=Number(e.target.value);render()};
-$('snap').onclick=()=>{play(false);snapped=true;render()};
-$('mobileSweep').onclick=$('sweepChord').onclick=$('sweepPlane').onclick=()=>play(!playing);
+$('theta').oninput=e=>{stopForEdit();snapped=false;fraction=Number(e.target.value);render()};
+$('snap').onclick=()=>{stopForEdit();snapped=true;render()};
 
 const sourceName=(r,i)=>r.velocity?'abc'[i]:'b=c';
 const signText=x=>x===null?'—':x>0?'+'+x:x<0?'−'+abs(x):'0';
@@ -1355,7 +1439,7 @@ function renderPlanes() {
     body.replaceChildren();
     rows.forEach((v,i)=>{
       const tr=body.insertRow(), button=document.createElement('button');
-      button.onclick=()=>{play(false);selected=i;render()};
+      button.onclick=()=>{stopForEdit();selected=i;render()};
       tr.insertCell().append(button);
       for(let j=0;j<6;j++) tr.insertCell();
     });
@@ -1378,7 +1462,7 @@ function renderPlanes() {
   drawPlane(m,rows,selected);
   drawFlat(r);
 }
-function pivot(value,index=0) {play(false);m=value;selected=index;render()}
+function pivot(value,index=0) {stopForEdit();m=value;selected=index;render()}
 $('tilt').oninput=e=>pivot(Number(e.target.value),selected);
 $('one').onclick=()=>pivot(.8);
 $('touch').onclick=()=>pivot(critical,1);
@@ -1389,16 +1473,9 @@ function render() {
   else if(view==='pi-line' || longView()) renderChords();
 }
 const links=[...document.querySelectorAll('.figures a')];
-const visited=new Set();
-let resumeOriginal=true;
 function changeView() {
   const next=links.find(a=>a.hash===location.hash)?.hash.slice(1) || 'geometry';
   if(view===next) return;
-  if(view==='geometry') {
-    resumeOriginal=!!sweepTimer;
-    if(sweepTimer) $('btnPlayPsi').click();
-  }
-  play(false);
   view=next;
   for(const a of links) {
     if(a.hash==='#'+view) a.setAttribute('aria-current','page');
@@ -1414,22 +1491,21 @@ function changeView() {
       'In top view, many chords pass through the voxel. Lift their endpoints to the helix, less than one turn apart. Only one reaches the voxel’s height.');
     text('heightKey',long?'Blue · 1π   /   Gold · 3π':'One turn · one crossing');
     text('proofTitle',long?'Why several 3π chords can fit':'Why the height increases');
-    $('mobileSweep').hidden=long;
     $('foldCase').hidden=$('longProof').hidden=$('rootControls').hidden=!long;
     $('sweepControls').hidden=$('shortProof').hidden=long;
   }
   if(view==='geometry') {
     fitCanvas(cv3d,ctx3);fitCanvas(cvDet,ctxD);updateAll();
-    if(resumeOriginal && !reduced.matches && !sweepTimer) $('btnPlayPsi').click();
   }
   render();
-  direction=view==='crossings'?-1:1;
-  if(!visited.has(view) && !reduced.matches && (view==='pi-line'||view==='crossings')) play(true);
-  visited.add(view);
+  play(motion[view].running ?? !reduced.matches);
   window.scrollTo(0,0);
 }
 reduced.addEventListener('change',()=>{
-  if(reduced.matches) {play(false);if(sweepTimer) $('btnPlayPsi').click()}
+  if(reduced.matches) {
+    for(const state of Object.values(motion)) state.running=false;
+    play(false);
+  }
 });
 const figureObserver=new ResizeObserver(render);
 for(const el of document.querySelectorAll('.figure canvas')) figureObserver.observe(el);
