@@ -130,6 +130,36 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
  canvas{height:clamp(256px,72vw,330px)}
 }
 @media(max-width:390px){.heading h2{font-size:16px}.heading span,.toolbar,.legend,.readouts{font-size:11px}.row{font-size:12px;gap:4px}.switches{gap:8px}.toolbar{gap:5px}}
+.figures{display:flex;gap:clamp(16px,3vw,56px);border-bottom:1px solid var(--line);font-size:14px;color:var(--muted)}
+.figures a{padding:14px 0 11px;border-bottom:2px solid transparent}
+.figures [aria-current]{color:var(--amber);border-color:currentColor}
+.orbit{cursor:grab;touch-action:none}
+.orbit:active{cursor:grabbing}
+.figure .intro{padding-block:clamp(18px,3vh,44px)}
+.figure .intro p{max-width:470px}
+.figure .toolbar .active{color:var(--amber)}
+.figure .toolbar,.figure .switches{flex-wrap:wrap}
+.figure .switches button{min-height:36px}
+.figure .diag{min-height:62px}
+.figure .notes{padding-top:8px;line-height:1.6}
+.figure .notes code{display:block;margin:6px 0}
+.figure .readouts{align-items:flex-start}
+.figure .readouts .active,.figure .accent{color:var(--amber);--knob:var(--amber)}
+.figure a{color:var(--ice);text-decoration:underline;text-underline-offset:3px}
+#rootChoices,#sources{gap:7px 16px}
+#rootChoices button,#sources button{min-width:28px}
+#weights{border-collapse:collapse;width:100%;text-align:right;font:13px var(--mono);color:var(--ink)}
+#weights th{font:12px 'Helvetica Neue',Arial,sans-serif;color:var(--muted)}
+#weights td,#weights th{padding:6px 2px;border-bottom:1px solid var(--line)}
+#weights :is(th,td):first-child{text-align:left}
+#weights tr.selected{color:var(--amber);background:#eab5740c}
+#weights td button{color:inherit;min-width:42px;text-align:left}
+#weights tfoot{color:var(--ice)}
+@media(max-width:900px){.figure .intro{display:block}.figure .intro p{margin-top:10px;max-width:600px}}
+@media(max-width:600px){.figures{font-size:12px;gap:5px;justify-content:space-between}.figure h1{font-size:clamp(31px,8.5vw,40px)}.figure .toolbar{margin-bottom:10px}.figure .diag{font-size:13px;min-height:0}}
+@media(max-width:380px){.figures{font-size:11px}#weights{font-size:12px}#weights th{font-size:11px}}
+@media(min-width:801px){#mobileSweep{display:none}}
+@media(max-width:800px){#mobileSweep{color:var(--amber)}}
 </style>
 </head>
 <body>
@@ -150,6 +180,13 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
   </nav>
 </header>
 <main>
+  <nav class="figures" aria-label="Geometry views">
+    <a href="#geometry">κ-planes</a>
+    <a href="#pi-line">PI uniqueness</a>
+    <a href="#3pi">3π lines</a>
+    <a href="#crossings">1 ↔ 3 crossings</a>
+  </nav>
+  <div id="original">
   <div class="intro">
     <h1>Helical geometry</h1>
     <p>Move the voxel to trace its PI-line. Change the pitch or sweep the κ-plane to see how it intersects the detector.</p>
@@ -271,6 +308,109 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
     </div>
     <div class="insp" id="pipeInsp" aria-live="polite" aria-atomic="true"></div>
   </section>
+  </div>
+  <div class="figure" id="chords" hidden>
+    <div class="intro">
+      <h1 id="chordTitle"></h1>
+      <p id="chordIntro"></p>
+    </div>
+    <div class="stage">
+      <section>
+        <div class="heading"><h2><i>a</i>Chords through the cylinder</h2><span>Drag to orbit</span></div>
+        <canvas id="lift" class="orbit" aria-label="Source helix, chord endpoints and voxel"></canvas>
+        <div class="toolbar">
+          <div class="switches"><button id="mobileSweep"></button><button id="axis">On axis</button><button id="offset">Off axis</button><button id="foldCase">Tangency</button></div>
+          <button id="liftReset">Reset view ↺</button>
+        </div>
+        <div class="controls">
+          <label><span class="row">Radius ρ<output id="rhoOut"></output></span><input id="rho" type="range" min="0" max=".94" step=".01"></label>
+          <label><span class="row">Azimuth φ<output id="phiOut"></output></span><input id="phi" type="range" min="-180" max="180" step="1"></label>
+          <label><span class="row">Height z / H<output id="zOut"></output></span><input id="height" type="range" min="-1.25" max="1.25" step=".001"></label>
+          <div class="row"><span>Voxel (x, y)</span><output id="xyOut"></output></div>
+        </div>
+        <div class="readouts">
+          <div><strong id="ends"></strong>Endpoints · rad</div>
+          <div><strong id="span"></strong>Span Δs</div>
+          <div><strong id="rise"></strong>Rise Δz / H</div>
+        </div>
+      </section>
+      <section>
+        <div class="heading"><h2><i>b</i>Chord height</h2><span id="heightKey"></span></div>
+        <canvas id="heightPlot" aria-label="Chord height over the voxel versus unwrapped mean angle"></canvas>
+        <div id="sweepControls">
+          <div class="toolbar"><button id="sweepChord"></button><button id="snap" class="active-amber">Snap to PI-line</button></div>
+          <label><span class="row">Mean angle θ<output id="thetaOut" class="accent"></output></span><input id="theta" class="accent" type="range" min="0" max="1" step=".0001"></label>
+        </div>
+        <div id="rootControls">
+          <div class="toolbar"><span>Inspect chord</span><div class="switches" id="rootChoices"></div></div>
+          <div class="row"><span id="count"></span><output id="mean"></output></div>
+        </div>
+        <div class="readouts">
+          <div><strong id="currentZ"></strong>Z(θ) / H</div>
+          <div><strong id="errorZ" class="active"></strong>(Z − z) / H</div>
+          <div><strong id="derivative"></strong>Slope Z′ / H</div>
+        </div>
+        <p class="diag" id="chordNote"></p>
+      </section>
+    </div>
+    <details>
+      <summary id="proofTitle"></summary>
+      <div class="notes">
+        <div><h3>Lift a transverse chord</h3>The synthetic source follows y(s) = (cos s, sin s, ks), with k = H/(2π) and H = 1.4. The voxel has radius ρ &lt; 1 and azimuth φ. Resolve its transverse position along the chord normal and tangent.
+          <code>u = ρ cos(φ − θ), v = ρ sin(φ − θ)</code>
+          The endpoints at s = θ ± α have coordinates (u, ±sin α) in this frame. Interpolating their heights at v gives
+          <code>Z(θ) = k [θ + α v / sin α].</code>
+        </div>
+        <div id="shortProof"><h3>One crossing at every height</h3>A PI-line joins source points with 0 &lt; Δs &lt; 2π. Thus α = acos u lies in (0, π).
+          <code>Z′ = k (1 − ρ²)(sin α − α cos α) / sin³ α</code>
+          The numerator factor sin α − α cos α starts at zero and grows with derivative α sin α &gt; 0. So Z increases strictly. Each turn adds H, giving exactly one solution on the infinite helix. A finite scan can miss an endpoint. The voxel still admits many <a href="#crossings">test plane directions</a>.
+          <code>Izen (2007) · Theorem 1, Lemma 3</code>
+        </div>
+        <div id="longProof"><h3>Where the long branch turns</h3>For 2π &lt; Δs &lt; 4π use α = 2π − acos u. Now sin α &lt; 0.
+          <code>Z′ = k (1 − ρ²)(sin α − α cos α) / sin³ α</code>
+          The slope changes sign when α crosses the root of tan α = α near 4.4934 rad. Split at these stationary points and search each piece. Every solution lies within |θ − z/k| &lt; 2π. A touch counts once. These chords differ from three plane crossings on one short arc. The highlighted arc joins endpoints only. Backprojection uses the 3π detector window between Γ₋₂ and Γ₊₂.
+          <code>Katsevich (2004) · §2, Figs. 1–2</code>
+        </div>
+      </div>
+    </details>
+  </div>
+  <div class="figure" id="planes" hidden>
+    <div class="intro">
+      <h1>Why three count once</h1>
+      <p>Keep the voxel and its PI-line fixed. Rotate the test plane by changing its frequency normal ξ. At each crossing of this one PI arc, average the two filter weights.</p>
+    </div>
+    <div class="stage">
+      <section>
+        <div class="heading"><h2><i>a</i>Test plane Π(x, ξ)</h2><span>Drag to orbit</span></div>
+        <canvas id="pivot" class="orbit" aria-label="Plane cutting one PI arc with a highlighted source ray to the voxel"></canvas>
+        <div class="toolbar"><div class="switches"><button id="one">1 crossing</button><button id="touch">Tangency</button><button id="three">3 crossings</button></div><button id="pivotReset">Reset view ↺</button></div>
+        <label><span class="row">Plane tilt m<output class="accent" id="tiltOut"></output></span><input type="range" class="accent" id="tilt" min=".8" max="1.48" step=".000001"></label>
+        <div class="toolbar"><button id="sweepPlane"></button><div class="switches" id="sources" aria-label="Select source"></div></div>
+        <p class="diag" id="planeNote"></p>
+      </section>
+      <section>
+        <div class="heading"><h2><i>b</i>Flat detector</h2><span id="projection"></span></div>
+        <canvas id="detector" aria-label="Tam–Danielsson boundaries, plane trace and oriented filter lines through the projected voxel"></canvas>
+        <div class="toolbar"><span>Signs · two filters</span><span id="sideNote"></span></div>
+        <table id="weights">
+          <thead><tr><th>Source</th><th>ξ·y′</th><th>ξ·e₁</th><th>ξ·e₂</th><th>B₁</th><th>B₂</th><th>Mean</th></tr></thead>
+          <tbody></tbody><tfoot><tr><td colspan="4">Signed sum</td><td></td><td></td><td></td></tr></tfoot>
+        </table>
+        <p class="diag" id="signNote"></p>
+      </section>
+    </div>
+    <details><summary>How to read the two filters</summary>
+      <div class="notes">
+        <div><h3>From plane to detector</h3>The voxel is the origin. The test plane z/k − m y + 0.07 x₁ = 0 cuts y(s) = (cos s, sin s, ks) where
+          <code>s − m sin s + 0.07 cos s = 0, |s| ≤ π/2.</code>
+          Each selected source projects the voxel to (0, −ks) on a flat panel at unit distance. The dashed trace separates the two sides of the plane. Adjacent turns form the blue Tam–Danielsson bounds. They select backprojection rays. Filtering may use data outside them.</div>
+        <div><h3>Signs at each source</h3>Arrow e₁ follows the projected source tangent. Arrow e₂ follows the tangent to the applicable blue boundary, with contact inside the PI interval. Both point toward increasing u.
+          <code>Bᵢ(s) = sgn(ξ·y′(s)) sgn(ξ·eᵢ)</code>
+          The first three columns after the source show signs. Average the two products at each source, then sum. This is the two-filter proof. The <a href="#geometry">κ-plane view</a> uses a separate single filter.
+          <code>Katsevich (2002) · SIAM, Fig. 3, Eqs. 2.29–2.34</code></div>
+      </div>
+    </details>
+  </div>
 </main>
 <footer>
   <span>Normalized helical geometry · No patient data or proprietary scanner parameters</span>
@@ -759,13 +899,543 @@ cv3d.addEventListener('pointermove', e => {
 
 selectPipe('cf1');
 const observer = new ResizeObserver(() => {
+  if (!cv3d.clientWidth) return;
   fitCanvas(cv3d, ctx3);
   fitCanvas(cvDet, ctxD);
   updateAll();
 });
 observer.observe(cv3d);
 observer.observe(cvDet);
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.getElementById('btnPlayPsi').onclick();
+</script>
+<script>
+(() => {
+// Normalized circular helix. All angles, including root brackets, stay unwrapped.
+const PI = Math.PI, turn = 2*PI, H = 1.4, k = H/turn;
+const {sin, cos, acos, atan2, abs} = Math;
+const source = s => helixPt(s,H);
+function zero(f,a,b) {
+  const fa = f(a);
+  if (!fa) return a;
+  if (!f(b)) return b;
+  for (let i=0; i<54; i++) {
+    const m = (a+b)/2, v = f(m);
+    if (!v) return m;
+    if ((fa<0) === (v<0)) a=m;
+    else b=m;
+  }
+  return (a+b)/2;
+}
+
+// At each mean angle, the chord has fixed transverse normal (cos θ, sin θ).
+function chord({r,phi},theta,long=false) {
+  const short = acos(r*cos(phi-theta));
+  const alpha = long ? turn-short : short;
+  const z = k*(theta + alpha*r*sin(phi-theta)/sin(alpha));
+  return {theta,alpha,z,lo:theta-alpha,hi:theta+alpha};
+}
+function unique(p) {
+  const center = p.z/k;
+  // Interior interpolation implies |θ − z/k| < α < π.
+  return chord(p,zero(t=>chord(p,t).z-p.z,center-PI,center+PI));
+}
+
+const tilt = .07;
+const planeAt = (s,m) => s - m*sin(s) + tilt*cos(s);
+// Eliminate m between f = f' = 0. The positive solution is the fold.
+const touch = zero(s=>sin(s)-s*cos(s)-tilt,0,PI/2);
+const critical = (1-tilt*sin(touch))/cos(touch);
+function intersections(m) {
+  const f = s=>planeAt(s,m), a = -PI/2, b = PI/2;
+  const phase = atan2(tilt,m);
+  const spread = acos(Math.min(1,1/Math.hypot(m,tilt)));
+  const left = phase-spread, right = phase+spread;
+  // The maximum (when present) is positive throughout this slider range.
+  const first = zero(f,a,left);
+  if (abs(m-critical)<1e-13) return [first,touch];
+  if (m<critical) return [first];
+  return [first,zero(f,left,right),zero(f,right,b)];
+}
+
+// Flat panel at unit distance. +u follows the transverse source tangent.
+// For angular offset d the TD coordinates are cot(d/2), k d/(1−cos d).
+function filterAt(s,m) {
+  const w = -k*s;  // projection of the origin at u = 0
+  const side = Math.sign(w);
+  // Solve the intercept condition for the tangent through (0,w).
+  // Bound the contact by the relevant endpoint of this voxel's PI arc.
+  const d = side*zero(t=>(sin(t)-t*cos(t))/(1-cos(t))-abs(s),1e-5,PI/2+abs(s));
+  const u = 1/Math.tan(d/2), contact = [u,k*d/(1-cos(d))];
+  const slope = k*(d*u-1);
+  const trace = k*(tilt*sin(s)+m*cos(s));
+  // ξ = (tilt,−m,1/k). Eq. (2.29) permits the two projected directions.
+  const sign = v=>abs(v)<1e-11 ? 0 : Math.sign(v);
+  const velocity = sign(1-m*cos(s)-tilt*sin(s));
+  const e1 = sign((k-trace)/k), e2 = sign((slope-trace)/k);
+  const b1 = velocity*e1, b2 = velocity*e2;
+  return {s,w,contact,stan:s+d,slope,trace,velocity,e1,e2,b1,b2,
+          weight:velocity && e1 && e2 ? (b1+b2)/2 : null};
+}
+
+// Long chords can fold back in height. Split at every stationary point,
+// including translates across the ends of the unwrapped plotting interval.
+const fold = zero(a=>sin(a)-a*cos(a),PI,1.5*PI);
+function longChords(p) {
+  const center = p.z/k, lo = center-turn, hi = center+turn;
+  const cuts = [lo,hi], roots = [];
+  if (p.r >= -cos(fold)) {
+    const delta = acos(cos(fold)/p.r);
+    for (const base of [p.phi-delta,p.phi+delta]) {
+      for (let t=base+turn*Math.ceil((lo-base)/turn); t<hi; t+=turn)
+        if (t>lo) cuts.push(t);
+    }
+  }
+  cuts.sort((a,b)=>a-b);
+  const residual = t=>chord(p,t,true).z-p.z;
+  for (let i=0; i<cuts.length; i++) {
+    const t = cuts[i], f = residual(t);
+    if (abs(f)<1e-12) {
+      if (!roots.length || abs(t-roots.at(-1).theta)>1e-10)
+        roots.push({...chord(p,t,true),stationary:true});
+    } else if (i && abs(residual(cuts[i-1]))>=1e-12 && f*residual(cuts[i-1])<0) {
+      roots.push(chord(p,zero(residual,cuts[i-1],t),true));
+    }
+  }
+  return {cuts,roots};
+}
+
+const $ = id=>document.getElementById(id);
+const ink='#f3f0e9', ice='#acd2e6', gold='#eab574', muted='#a6abad', grid='#343739', bg='#101112';
+const fixed = (x,n=3)=> (abs(x)<.5*10**-n ? 0 : x).toFixed(n);
+const signed = (x,n=3)=> (x>=.5*10**-n ? '+' : '')+fixed(x,n);
+const samples = (a,b,f,n=160)=>Array.from({length:n+1},(_,i)=>f(a+(b-a)*i/n));
+
+function drawing(id) {
+  const el=$(id), ctx=el.getContext('2d'), w=el.clientWidth, h=el.clientHeight;
+  const density=Math.min(3,Math.max(2,devicePixelRatio));
+  if (el.width!==w*density || el.height!==h*density) fitCanvas(el,ctx);
+  ctx.clearRect(0,0,w,h);
+  ctx.lineJoin='round';
+  function line(points,color,width=1,dash=[],fill=null) {
+    ctx.beginPath();
+    for(const [x,y] of points) ctx.lineTo(x,y);
+    if(fill) {ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);
+  }
+  function dot([x,y],color,r=4,border=bg) {
+    ctx.beginPath();ctx.arc(x,y,r,0,turn);
+    ctx.fillStyle=color;ctx.fill();ctx.strokeStyle=border;ctx.lineWidth=1.5;ctx.stroke();
+  }
+  const boxes=[];
+  function label([x,y],text,color=muted,align='center',avoid=false) {
+    ctx.font='12px Arial, sans-serif';
+    const width=ctx.measureText(text).width;
+    x-=align==='left'?0:align==='right'?width:width/2;
+    x=Math.max(2,Math.min(w-width-2,x));
+    y=Math.min(h-6,Math.max(9,y));
+    if(avoid) {
+      for (const dy of [0,-17,17,-34,34,-51,51]) {
+        if(y+dy<8 || y+dy>h-7) continue;
+        if(!boxes.some(b=>b.right+4>x && x+width+4>b.x && abs(b.y-y-dy)<15)) {y+=dy;break}
+      }
+    }
+    boxes.push({x,y,right:x+width});
+    ctx.textBaseline='middle';ctx.lineWidth=3.5;ctx.strokeStyle=bg;ctx.strokeText(text,x,y);
+    ctx.fillStyle=color;ctx.fillText(text,x,y);
+  }
+  function arrow([x,y],[u,v],color) {
+    const a=atan2(v-y,u-x);
+    line([[x,y],[u,v]],color,2);
+    line([[u,v],...[a-.43,a+.43].map(t=>[u-8*cos(t),v-8*sin(t)])],color,1,[],color);
+  }
+  return {ctx,w,h,line,dot,label,arrow};
+}
+
+function camera(id,yaw,pitch) {
+  const el=$(id), cam={yaw,pitch};
+  let prev;
+  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);prev=e};
+  el.onpointermove=e=>{
+    if(!prev || prev.pointerId!==e.pointerId) return;
+    cam.yaw+=(e.clientX-prev.clientX)*.01;
+    cam.pitch=Math.max(-1.4,Math.min(1.4,cam.pitch+(e.clientY-prev.clientY)*.01));
+    prev=e;render();
+  };
+  el.onlostpointercapture=()=>{prev=null};
+  $(id+'Reset').onclick=()=>{Object.assign(cam,{yaw,pitch});render()};
+  return cam;
+}
+const liftCamera=camera('lift',-1.90,.50), planeCamera=camera('pivot',-1.11,.69);
+
+// Orthographic projection with the highlighted interval always in frame.
+function scene(id,cam,c,extra=[],inset=0,interval=null) {
+  const {w,h,line,label,dot,arrow}=drawing(id);
+  const rotate=([x,y,z])=>[x*cos(cam.yaw)-y*sin(cam.yaw),
+    (x*sin(cam.yaw)+y*cos(cam.yaw))*sin(cam.pitch)-z*cos(cam.pitch)];
+  const arc=samples(c.lo,c.hi,source), margin=Math.max(.6,(turn-(c.hi-c.lo))/2);
+  const [start,end]=interval || [c.lo-margin,c.hi+margin];
+  const context=samples(start,end,source,320);
+  const bounds=[...context,...extra].map(rotate);
+  const [x0,y0]=[0,1].map(i=>Math.min(...bounds.map(p=>p[i])));
+  const [x1,y1]=[0,1].map(i=>Math.max(...bounds.map(p=>p[i])));
+  const scale=Math.min((w-inset-32)/(x1-x0),(h-48)/(y1-y0));
+  const project=p=>{
+    const [x,y]=rotate(p);
+    return [(w+inset)/2+scale*(x-(x0+x1)/2),h/2+scale*(y-(y0+y1)/2)];
+  };
+  function mark(p,name,color,r=5,dx=9,dy=-11) {
+    const [x,y]=project(p);
+    dot([x,y],color,r);
+    if(name) label([x+dx,y+dy],name,color,dx<0?'right':'left',true);
+  }
+  const path=(points,...args)=>line(points.map(project),...args);
+  const endpoints=(color,name)=>{
+    path([source(c.lo),source(c.hi)],color,1.8);
+    mark(source(c.lo),name[0],color,5,-8,12);
+    mark(source(c.hi),name[1],color,5,8,-11);
+  };
+  path(context,'#626b70',1.6);
+  return {w,h,line,label,dot,arrow,project,path,mark,arc,endpoints};
+}
+
+function drawChord(p,c,long,others) {
+  const x=p.r*cos(p.phi), y=p.r*sin(p.phi);
+  const voxel=[x,y,p.z], lifted=[x,y,c.z];
+  const size=Math.min(60,$('lift').clientWidth*.115);
+  const inset=long?0:2*size;
+  const interval=long ? [Math.min(...others.map(o=>o.lo))-.45,Math.max(...others.map(o=>o.hi))+.45]
+    : [p.z/k-turn,p.z/k+turn];
+  const s=scene('lift',liftCamera,c,[voxel],inset,interval);
+  const color=long && c.alpha<PI ? ice : gold;
+  if (!long) {
+    const plan=([u,v])=>[size+5+size*u,s.h/2-size*v];
+    s.line(samples(0,turn,t=>plan(source(t))),'#757e82',1.3);
+    for(let i=0;i<12;i++){
+      const a=chord(p,i*PI/12);
+      s.line([plan(source(a.lo)),plan(source(a.hi))],'#acd2e64a');
+    }
+    s.line([plan(source(c.lo)),plan(source(c.hi))],gold,2);
+    s.dot(plan(voxel),ink);
+    s.label([size+5,s.h/2+size+18],'Top view');
+    s.path([[x,y,Math.min(c.z,p.z)-.39],[x,y,Math.max(c.z,p.z)+.39]],muted,1,[4,4]);
+    s.path([voxel,lifted],ink,2);
+  }
+  for(const other of others) if(other!==c)
+    s.path([source(other.lo),source(other.hi)],other.alpha<PI?'#acd2e699':'#eab57473',1.3,[5,4]);
+  s.path(s.arc,long?color:ice,3);
+  s.endpoints(color,['s₋','s₊']);
+  s.mark(voxel,'voxel x',ink,6,9,c.z<p.z?-12:12);
+  if(!long) {
+    const distance=Math.abs(s.project(voxel)[1]-s.project(lifted)[1]);
+    s.mark(lifted,distance>14?'Z(θ)':'',gold,distance>14?5:3,-8,-10);
+  }
+}
+
+function plotBox(id,xmin,xmax,ymin,ymax,xticks,yticks,xlabel,ylabel) {
+  const d=drawing(id), {ctx,w,h,line,label}=d;
+  const L=43,R=w-13,T=26,B=h-40;
+  const point=([x,y])=>[L+(R-L)*(x-xmin)/(xmax-xmin),B-(B-T)*(y-ymin)/(ymax-ymin)];
+  for(const t of xticks) {
+    const [x]=point([t,0]);line([[x,T],[x,B]],grid);
+    label([x,B+13],fixed(t,1));
+  }
+  for(const t of yticks) {
+    const [,y]=point([0,t]);line([[L,y],[R,y]],grid);
+    label([L-7,y],fixed(t,2),muted,'right');
+  }
+  label([(L+R)/2,h-8],xlabel);
+  label([L,10],ylabel,ink,'left');
+  function clip(draw) {
+    ctx.save();ctx.beginPath();ctx.rect(L,T,R-L,B-T);ctx.clip();draw();ctx.restore();
+  }
+  return {...d,point,clip,L,R,T,B};
+}
+
+function drawHeight(p,c,short,branch) {
+  const long=!!branch, center=p.z/k, range=long?turn:PI;
+  const lo=center-range, hi=center+range;
+  const heights=(a,b,l)=>samples(a,b,t=>[t,chord(p,t,l).z/H],240);
+  const blue=heights(lo,hi,false), amber=long?heights(lo,hi,true):[];
+  const ys=[...blue,...amber].map(v=>v[1]);
+  const low=Math.min(...ys), high=Math.max(...ys), pad=.08*(high-low);
+  const {line,dot,label,point,L,R,B,T}=plotBox('heightPlot',lo,hi,low-pad,high+pad,
+    samples(lo,hi,t=>t,4),samples(low,high,y=>y,4),'Unwrapped mean angle θ (rad)','Z / H');
+  const target=point([0,p.z/H])[1];
+  line([[L,target],[R,target]],ink,1,[5,4]);
+  label([L+5,target-10],'target z',ink,'left');
+  line(blue.map(point),ice,2.4);
+  if (long) {
+    line(amber.map(point),gold,2.4);
+    for(const t of branch.cuts.slice(1,-1)) {
+      const q=point([t,chord(p,t,true).z/H]);
+      dot(q,bg,3.8,gold);
+    }
+  }
+  const [a,b]=point([c.theta,c.z/H]);
+  line([[a,T],[a,B]],long?(c===short?ice:gold):gold,1,[3,4]);
+  if(!long) line([[a,b],[a,target]],gold,2.4);
+  const mark=(root,name,color,dy)=>{
+    const q=point([root.theta,root.z/H]);
+    const shared=long && root===short && branch.roots.some(o=>abs(o.theta-short.theta)<.01);
+    dot(q,color,shared?8:root===c?6:5,root===c?ink:bg);
+    label([q[0],q[1]+dy],name,color,'center',true);
+  };
+  mark(short,long?'1π':'PI-line',ice,-17);
+  if(long) branch.roots.forEach((root,i)=>mark(root,String(i+1),gold,18));
+  else dot([a,b],gold,5);
+}
+
+function drawPlane(m,rows,active) {
+  const plane=([x,y])=>[x,y,k*(m*y-tilt*x)];
+  const corners=[[-.62,-1.13],[1.16,-1.13],[1.16,1.13],[-.62,1.13]].map(plane);
+  const normal=[tilt*k,-m*k,1].map(x=>x*.81);
+  const s=scene('pivot',planeCamera,{lo:-PI/2,hi:PI/2},[...corners,normal]);
+  const origin=[0,0,0];
+  s.path(corners,'#eab574aa',1.3,[],'#eab5741c');
+  for(const u of [-.25,.1,.45,.8]) s.path([plane([u,-1.13]),plane([u,1.13])],'#eab57426');
+  s.path(s.arc,ice,3);
+  s.endpoints(ice,['s₋','s₊']);
+  s.arrow(s.project(origin),s.project(normal),ink);
+  const [nx,ny]=s.project(normal);
+  s.label([nx+9,ny-4],'ξ',ink);
+  const [px,py]=s.project(corners[0]);
+  s.label([px,py-10],'Π',gold);
+  s.path([source(rows[active].s),origin],gold,2.6);
+  s.mark(origin,'voxel x',ink,6,-9,-10);
+  rows.forEach((r,i)=>s.mark(source(r.s),sourceName(r,i),i===active?gold:ink,i===active?7:4.5,9,i===2?-15:13));
+}
+
+function drawFlat(row) {
+  const {contact,w,slope,trace}=row;
+  const U=Math.max(1.35,abs(contact[0])*1.22), W=k*(U+1.6);
+  const {point,line,arrow,dot,label,clip,R,T,B}=plotBox('detector',-U,U,-W,W,
+    samples(-U,U,t=>t,4),samples(-W,W,t=>t,4),'Detector column u','w');
+  const bounds=i=>samples(-U,U,u=>point([u,tdBounds(Math.atan(u),H,'flat')[i]/SDD]),300);
+  const upper=bounds(1), lower=bounds(0);
+  // Keep the arrowhead clear of the moving point of contact.
+  const length2=abs(contact[0]/U-.42)<.18 ? .82 : .42;
+  const at=(u,s)=>point([u,w+s*u]), voxel=at(0,0);
+  clip(()=>{
+    line([...upper,...lower.slice().reverse()],'transparent',1,[],'#acd2e612');
+    for(const edge of [upper,lower]) line(edge,ice,1.7);
+    for(const [s,color] of [[k,ink],[slope,gold]]) line([at(-U,s),at(U,s)],color,1.2);
+    line([at(-U,trace),at(U,trace)],bg,3,[5,4]);
+    line([at(-U,trace),at(U,trace)],'#cbcfd1',1.6,[5,4]);
+    arrow(voxel,at(.68*U,k),ink);
+    arrow(voxel,at(length2*U,slope),gold);
+    dot(point(contact),gold,5,ice);
+    dot(voxel,ink,5);
+  });
+  const [x,y]=point(contact);
+  label([x,y+15],'contact',gold,'center',true);
+  label([voxel[0]-12,voxel[1]-15],'x̂',ink,'center',true);
+  for(const [u,s,name,color,offset] of [[.68,k,'e₁',ink,-13],[length2,slope,'e₂',gold,14]]) {
+    const [a,b]=at(u*U,s);
+    label([a,Math.max(T,Math.min(B,b+offset))],name,color,'center',true);
+  }
+  label([R,10],'TD bounds  ·  – –  plane trace',muted,'right');
+}
+
+const text=(id,value)=>{$(id).textContent=value};
+const example=long=>({r:long ? .4 : .52,phi:long?PI:-PI/6,z:long ? 0 : .15*H});
+const points={'pi-line':example(false),'3pi':example(true)};
+let view, fraction=.33, snapped=false, choice=1, m=1.36, selected=0;
+const longView=()=>view==='3pi';
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let playing=false, frame, last, direction=1;
+function play(run) {
+  cancelAnimationFrame(frame);
+  playing=run;
+  for(const id of ['sweepChord','mobileSweep']) text(id,run?'Pause sweep':'▷ Sweep chords');
+  text('sweepPlane',run?'Pause sweep':'▷ Sweep plane');
+  last=null;
+  if(run) frame=requestAnimationFrame(advance);
+}
+function advance(now) {
+  const dt=last===null?0:Math.min(60,now-last);
+  last=now;
+  const planes=view==='crossings';
+  let v=(planes?(m-.8)/.68:fraction)+direction*dt/11000;
+  if(v>=1 || v<=0) {direction=v>=1?-1:1;v=Math.max(0,Math.min(1,v))}
+  if(planes) m=.8+.68*v;
+  else {snapped=false;fraction=v}
+  render();
+  frame=requestAnimationFrame(advance);
+}
+function buttons(id,names,index,onSelect) {
+  const group=$(id);
+  if(group.dataset.names!==names.join('|')) {
+    group.dataset.names=names.join('|');
+    group.replaceChildren(...names.map((name,i)=>{
+      const button=document.createElement('button');
+      button.textContent=name;
+      button.onclick=()=>{play(false);onSelect(i);render()};
+      return button;
+    }));
+  }
+  Array.from(group.children).forEach((b,i)=>{
+    b.classList.toggle('active',i===index);
+    b.setAttribute('aria-pressed',i===index);
+  });
+}
+
+function renderChords() {
+  const p=points[view], long=longView(), short=unique(p);
+  const branch=long?longChords(p):null;
+  let c, others=[];
+  if(long) {
+    others=[short,...branch.roots];
+    choice=Math.min(choice,others.length-1);
+    c=others[choice];
+    buttons('rootChoices',['1π',...branch.roots.map((_,i)=>'3π · '+(i+1))],choice,i=>choice=i);
+    const n=branch.roots.length;
+    text('count','1 short chord · '+n+' long chord'+(n>1?'s':''));
+    text('mean','θ = '+fixed(c.theta)+' rad');
+    text('chordNote',(branch.roots.some(o=>o.stationary)?'Two solutions merge at a stationary point. ':
+      !p.r?'On axis the spans are π and 3π. ': 'Off axis, the long span can differ from 3π. ')+
+      (branch.cuts.length>2?'Hollow circles mark stationary heights. ':'')+'Select a root to follow its arc and endpoints.');
+  } else {
+    if(snapped) fraction=.5+(short.theta-p.z/k)/turn;
+    c=snapped?short:chord(p,p.z/k+(fraction-.5)*turn);
+    $('theta').value=fraction;
+    text('thetaOut',fixed(c.theta)+' rad');
+    text('chordNote',(!p.r?'On axis every chord projects to a diameter and spans π. ':
+      'Off axis the span varies. ')+(snapped?'The chord now passes through the voxel. ':
+      'The vertical gap is the height error. ')+
+      'Height rises strictly and gains one pitch per turn, so only one chord fits.');
+  }
+  $('rho').value=p.r;$('phi').value=p.phi*180/PI;$('height').value=p.z/H;
+  text('rhoOut',fixed(p.r,2));text('phiOut',fixed(p.phi*180/PI,0)+'°');
+  text('zOut',fixed(p.z/H));text('xyOut',fixed(p.r*cos(p.phi),2)+', '+fixed(p.r*sin(p.phi),2));
+  text('ends',fixed(c.lo,2)+', '+fixed(c.hi,2));
+  text('span',fixed(2*c.alpha)+' rad');
+  text('rise',fixed(c.alpha/PI));
+  text('currentZ',fixed(c.z/H));text('errorZ',signed((c.z-p.z)/H,4));
+  text('derivative',signed((1-p.r*p.r)*(sin(c.alpha)-c.alpha*cos(c.alpha))/(turn*sin(c.alpha)**3),4));
+  drawChord(p,c,long,others);
+  drawHeight(p,c,short,branch);
+}
+for(const [id,key,unit] of [['rho','r',1],['phi','phi',PI/180],['height','z',H]]) {
+  $(id).oninput=e=>{play(false);points[view][key]=Number(e.target.value)*unit;render()};
+}
+$('axis').onclick=()=>{play(false);points[view]={r:0,phi:0,z:0};choice=1;snapped=true;render()};
+$('offset').onclick=()=>{play(false);points[view]=example(longView());choice=1;snapped=false;fraction=.33;render()};
+$('foldCase').onclick=()=>{
+  play(false);
+  const p=points[view]=example(true);
+  const t=PI-acos(cos(fold)/p.r);
+  p.z=chord(p,t,true).z;
+  choice=longChords(p).roots.findIndex(o=>o.stationary)+1;
+  render();
+};
+$('theta').oninput=e=>{play(false);snapped=false;fraction=Number(e.target.value);render()};
+$('snap').onclick=()=>{play(false);snapped=true;render()};
+$('mobileSweep').onclick=$('sweepChord').onclick=$('sweepPlane').onclick=()=>play(!playing);
+
+const sourceName=(r,i)=>r.velocity?'abc'[i]:'b=c';
+const signText=x=>x===null?'—':x>0?'+'+x:x<0?'−'+abs(x):'0';
+function renderPlanes() {
+  const rows=intersections(m).map(s=>filterAt(s,m));
+  const singular=rows.some(r=>r.weight===null);
+  selected=Math.min(selected,rows.length-1);
+  const r=rows[selected];
+  $('tilt').value=m;
+  text('tiltOut',fixed(m,6));
+  buttons('sources',rows.map((r,i)=>'Source '+sourceName(r,i)),selected,i=>selected=i);
+  for(const [id,value] of [['one',.8],['touch',critical],['three',1.48]]) {
+    $(id).classList.toggle('active',m===value);
+    $(id).setAttribute('aria-pressed',m===value);
+  }
+  text('projection','x̂ = (0, '+signed(r.w)+')');
+  text('planeNote','Source '+sourceName(r,selected)+' at s = '+fixed(r.s,5)+' rad. '+
+    (singular?'One crossing and one double root. The plane touches the helix at s = '+fixed(touch,5)+' rad.':
+    'The gold ray joins this source to x. The blue chord and arc share endpoints at ±π/2.'));
+  text('sideNote',!r.e1 || !r.e2?'Arrow on trace':r.e1===r.e2?'Arrows on the same side':'Arrows on opposite sides');
+  const body=$('weights').tBodies[0];
+  if(body.rows.length!==rows.length) {
+    body.replaceChildren();
+    rows.forEach((v,i)=>{
+      const tr=body.insertRow(), button=document.createElement('button');
+      button.onclick=()=>{play(false);selected=i;render()};
+      tr.insertCell().append(button);
+      for(let j=0;j<6;j++) tr.insertCell();
+    });
+  }
+  rows.forEach((v,i)=>{
+    const tr=body.rows[i];
+    tr.classList.toggle('selected',selected===i);
+    const button=tr.querySelector('button');
+    button.textContent=sourceName(v,i);
+    button.setAttribute('aria-pressed',selected===i);
+    [v.velocity,v.e1,v.e2,v.b1,v.b2,v.weight].forEach((n,j)=>tr.cells[j+1].textContent=signText(n));
+  });
+  const sum=key=>singular?'—':signText(rows.reduce((n,r)=>n+r[key],0));
+  const totals=$('weights').tFoot.rows[0].cells;
+  ['b1','b2','weight'].forEach((key,i)=>totals[i+1].textContent=sum(key));
+  text('signNote',singular?'A zero dot product makes this direction critical. The regular sum is undefined here.':
+    'Contact at s = '+fixed(r.stan,4)+' rad. '+(rows.length===3?
+    'The two filters cancel at a and c. Only b contributes to the mean.':
+    'Both products are positive. Their mean counts this crossing once.'));
+  drawPlane(m,rows,selected);
+  drawFlat(r);
+}
+function pivot(value,index=0) {play(false);m=value;selected=index;render()}
+$('tilt').oninput=e=>pivot(Number(e.target.value),selected);
+$('one').onclick=()=>pivot(.8);
+$('touch').onclick=()=>pivot(critical,1);
+$('three').onclick=()=>pivot(1.48);
+
+function render() {
+  if(view==='crossings') renderPlanes();
+  else if(view==='pi-line' || longView()) renderChords();
+}
+const links=[...document.querySelectorAll('.figures a')];
+const visited=new Set();
+let resumeOriginal=true;
+function changeView() {
+  const next=links.find(a=>a.hash===location.hash)?.hash.slice(1) || 'geometry';
+  if(view===next) return;
+  if(view==='geometry') {
+    resumeOriginal=!!sweepTimer;
+    if(sweepTimer) $('btnPlayPsi').click();
+  }
+  play(false);
+  view=next;
+  for(const a of links) {
+    if(a.hash==='#'+view) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
+  $('original').hidden=view!=='geometry';
+  $('chords').hidden=!points[view];
+  $('planes').hidden=view!=='crossings';
+  const long=longView();
+  if(points[view]) {
+    text('chordTitle',long?'Beyond one turn':'Why one PI-line?');
+    text('chordIntro',long?'A 1π chord spans less than one turn. A 3π chord spans between one and two turns. How many of each pass through the same voxel?':
+      'In top view, many chords pass through the voxel. Lift their endpoints to the helix, less than one turn apart. Only one reaches the voxel’s height.');
+    text('heightKey',long?'Blue · 1π   /   Gold · 3π':'One turn · one crossing');
+    text('proofTitle',long?'Why several 3π chords can fit':'Why the height increases');
+    $('mobileSweep').hidden=long;
+    $('foldCase').hidden=$('longProof').hidden=$('rootControls').hidden=!long;
+    $('sweepControls').hidden=$('shortProof').hidden=long;
+  }
+  if(view==='geometry') {
+    fitCanvas(cv3d,ctx3);fitCanvas(cvDet,ctxD);updateAll();
+    if(resumeOriginal && !reduced.matches && !sweepTimer) $('btnPlayPsi').click();
+  }
+  render();
+  direction=view==='crossings'?-1:1;
+  if(!visited.has(view) && !reduced.matches && (view==='pi-line'||view==='crossings')) play(true);
+  visited.add(view);
+  window.scrollTo(0,0);
+}
+reduced.addEventListener('change',()=>{
+  if(reduced.matches) {play(false);if(sweepTimer) $('btnPlayPsi').click()}
+});
+const figureObserver=new ResizeObserver(render);
+for(const el of document.querySelectorAll('.figure canvas')) figureObserver.observe(el);
+window.addEventListener('hashchange',changeView);
+changeView();
+})();
 </script>
 <script defer src="https://pulse.musetee.org/t.js" data-site="katnet"></script>
 </body>
