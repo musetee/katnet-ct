@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="description" content="Explore linked diagrams of the PI-line, Tam–Danielsson window and κ-plane filtering in helical cone-beam CT.">
+<meta name="description" content="Explore linked diagrams of Tuy’s condition, the PI-line, Tam–Danielsson window and κ-plane filtering in helical cone-beam CT.">
 <title>Helical geometry — KatNet</title>
 <style>
 :root{color-scheme:dark;--bg:#101112;--panel:#161819;--line:#343739;--ink:#f3f0e9;--muted:#a6abad;--ice:#acd2e6;--amber:#eab574;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;--serif:'Times New Roman',Times,serif;--pad:clamp(20px,4.6vw,92px)}
@@ -164,8 +164,28 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
 #tdView .diag{margin:8px 0 0;padding-top:10px}
 #tdView .readouts{margin-top:10px}
 #tdView .controls{margin-top:10px}
-@media(max-width:520px){
+#tuyMobile{display:none}
+#tuyView .heading span{color:var(--ice);font:13px var(--mono)}
+#tuyView .heading .active{color:var(--amber)}
+#tuyView button:disabled{color:var(--muted);opacity:.55;cursor:default}
+#tuyView .diag{min-height:58px}
+#tuyView .orbit{height:clamp(265px,min(26vw,36vh),490px)}
+#tuyView .toolbar{margin:0;border-top:0}
+#tuyView .controls{grid-template-columns:repeat(3,minmax(0,1fr));gap:5%;padding:16px 0;border-bottom:1px solid var(--line)}
+#tuyView .rangePlot{height:56px}
+#tuyView .stage section{padding-block:14px 18px}
+@media(max-width:800px){
+ #tuyMobile{display:block;color:var(--amber);min-height:36px}
+ #tuyView .controls{grid-template-columns:1fr;gap:4px;padding-block:10px}
+ #tuyView .toolbar{gap:0 12px;padding-block:4px}
+ #tuyView .orbit{height:clamp(170px,50vw,246px)}
+ #tuyView .heading span{font-size:11px}
+ #tuyView .diag{margin-top:4px;padding-top:8px;min-height:50px}
+}
+@media(max-width:680px){
  .figures .wideNav{display:none}
+}
+@media(max-width:520px){
  #tdView h1{font-size:clamp(23px,6.7vw,34px)}
 }
 </style>
@@ -192,6 +212,7 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
     <a href="#geometry">κ-planes</a>
     <a href="#pi-line">PI<span class="wideNav"> uniqueness</span></a>
     <a href="#3pi">3π<span class="wideNav"> lines</span></a>
+    <a href="#tuy">Tuy<span class="wideNav"> condition</span></a>
     <a href="#crossings">1 ↔ 3<span class="wideNav"> crossings</span></a>
     <a href="#td-window">TD window</a>
   </nav>
@@ -379,6 +400,53 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
           <code>Z′ = k (1 − ρ²)(sin α − α cos α) / sin³ α</code>
           The slope changes sign when α crosses the root of tan α = α near 4.4934 rad. Split at these stationary points and search each piece. Every solution lies within |θ − z/k| &lt; 2π. A touch counts once. These chords differ from three plane crossings on one short arc. The highlighted arc joins endpoints only. Backprojection uses the 3π detector window between Γ₋₂ and Γ₊₂.
           <code>Katsevich (2004) · §2, Figs. 1–2</code>
+        </div>
+      </div>
+    </details>
+  </div>
+  <div class="figure" id="tuyView" hidden>
+    <div class="intro">
+      <div class="row"><h1>Tuy’s condition</h1><button id="tuyMobile"></button></div>
+      <p>Every plane through voxel x must meet the source path. Tilt the plane in both views and watch for gold intersections.</p>
+    </div>
+    <div class="stage">
+      <section>
+        <div class="heading"><h2><i>a</i>Circular scan</h2><span id="circleStatus"></span></div>
+        <canvas id="tuyCircle" class="orbit" aria-label="Circular source path at zero height and the test plane through x" aria-describedby="circleStatus circleNote"></canvas>
+        <canvas id="circleRange" class="rangePlot" aria-label="Range of signed distances from the circle to the plane"></canvas>
+        <p class="diag" id="circleNote"></p>
+      </section>
+      <section>
+        <div class="heading"><h2><i>b</i>Helical PI arc</h2><span id="arcStatus"></span></div>
+        <canvas id="tuyHelix" class="orbit" aria-label="Helical PI arc and its chord AB through x cut by the same test plane" aria-describedby="arcStatus arcNote"></canvas>
+        <canvas id="arcRange" class="rangePlot" aria-label="Range of signed distances from the PI arc to the plane"></canvas>
+        <p class="diag" id="arcNote"></p>
+      </section>
+    </div>
+    <div class="toolbar">
+      <div class="switches" role="group" aria-label="Test planes">
+        <button id="tuyHorizontal">Horizontal</button>
+        <button id="tuyTouch">Circle tangency</button>
+        <button id="tuyOblique">Oblique</button>
+        <button id="tuyChord">Through A and B</button>
+      </div>
+      <div class="switches"><button id="sweepTuy"></button><span>Drag either view to orbit</span><button id="tuyCircleReset">Reset view ↺</button></div>
+    </div>
+    <div class="controls">
+      <label><span class="row">Plane tilt β<output class="accent" id="tuyBetaOut"></output></span><input type="range" class="accent" id="tuyBeta" min="0" max="90" step=".01"></label>
+      <label><span class="row">Normal azimuth φ<output class="accent" id="tuyPhiOut"></output></span><input type="range" class="accent" id="tuyPhi" min="-180" max="180" step=".1"></label>
+      <label><span class="row">Voxel height z / H<output id="tuyHeightOut"></output></span><input type="range" id="tuyHeight" min="0" max=".5" step=".01"></label>
+    </div>
+    <details><summary>Why every plane meets the PI arc</summary>
+      <div class="notes">
+        <div><h3>One plane at a time</h3>The voxel x = (0, 0, z) lies on the rotation axis. The amber plane has unit normal n = (sin β cos φ, sin β sin φ, cos β). The blue interval spans all signed distances along the highlighted path.
+          <code>d(s) = n · (y(s) − x)</code>
+          An intersection exists exactly when the interval includes zero. A circular scan at z = 0 misses the horizontal plane through every off-plane voxel, even after a full turn.
+          <code>Circle y(s) = (cos s, sin s, 0)</code>
+        </div>
+        <div><h3>All orientations at once</h3>The voxel lies between A and B on its <a href="#pi-line">PI-line</a>. Any plane through x separates A and B or contains both. The continuous blue arc must meet it. This argument assumes the scan includes the entire arc.
+          <code>Helix y(s) = (cos s, sin s, Hs / 2π), H = 1.4</code>
+          <a href="https://people.csail.mit.edu/bkph/courses/papers/Exact_Conebeam/Katsevich_General_Scheme_2002.pdf#page=4" target="_blank" rel="noopener">Katsevich, Property 2.1</a> asks for an intersection. <a href="https://engineering.purdue.edu/~bouman/ece637/notes/pdf2/Tuy-1983.pdf#page=3" target="_blank" rel="noopener">Tuy’s original condition (iii)</a> also requires at least one transverse intersection, with d′(s) ≠ 0. A tangency alone fails this test. Detector coverage is a separate requirement.
         </div>
       </div>
     </details>
@@ -1105,8 +1173,8 @@ function drawing(id) {
   return {ctx,w,h,line,dot,label,arrow};
 }
 
-function camera(id,yaw,pitch) {
-  const el=$(id), cam={yaw,pitch};
+function camera(id,yaw,pitch,cam={yaw,pitch}) {
+  const el=$(id);
   let prev;
   el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);prev=e};
   el.onpointermove=e=>{
@@ -1116,13 +1184,13 @@ function camera(id,yaw,pitch) {
     prev=e;render();
   };
   el.onlostpointercapture=()=>{prev=null};
-  $(id+'Reset').onclick=()=>{Object.assign(cam,{yaw,pitch});render()};
+  if ($(id+'Reset')) $(id+'Reset').onclick=()=>{Object.assign(cam,{yaw,pitch});render()};
   return cam;
 }
 const liftCamera=camera('lift',-1.90,.50), planeCamera=camera('pivot',-1.11,.69);
 
 // Orthographic projection with the highlighted interval always in frame.
-function scene(id,cam,c,extra=[],inset=0,interval=null) {
+function scene(id,cam,c,extra=[],inset=0,interval=null,showContext=true) {
   const {w,h,line,label,dot,arrow}=drawing(id);
   const rotate=([x,y,z])=>[x*cos(cam.yaw)-y*sin(cam.yaw),
     (x*sin(cam.yaw)+y*cos(cam.yaw))*sin(cam.pitch)-z*cos(cam.pitch)];
@@ -1148,7 +1216,7 @@ function scene(id,cam,c,extra=[],inset=0,interval=null) {
     mark(source(c.lo),name[0],color,5,-8,12);
     mark(source(c.hi),name[1],color,5,8,-11);
   };
-  path(context,'#626b70',1.6);
+  if(showContext) path(context,'#626b70',1.6);
   return {w,h,line,label,dot,arrow,project,path,mark,arc,endpoints};
 }
 
@@ -1429,6 +1497,134 @@ $('tdHard').onclick=()=>{td.taper=false;render()};
 $('tdTaper').onclick=()=>{td.taper=true;render()};
 $('tdGuides').onclick=()=>{td.guides=!td.guides;render()};
 
+// Signed distance to a plane through x = (0,0,z). On the PI arc the
+// source rises by k per radian. A full circle has zero rise.
+function tuySection(c,z,beta,phi,arc) {
+  const a=sin(beta), b=cos(beta), rise=arc?k:0, eps=1e-10;
+  const d=s=>a*cos(s-phi)+b*(rise*s-z);
+  const transverse=s=>abs(-a*sin(s-phi)+b*rise)>eps;
+  if(!arc) {
+    const min=-a-b*z, max=a-b*z;
+    const coplanar=a<eps && abs(max)<eps;
+    const delta=acos(Math.min(1,b*z/(a||1)));
+    const roots=coplanar || max < -eps ? [] : abs(max)<eps ? [phi] : [phi-delta,phi+delta];
+    return {min,max,roots,coplanar,transverse};
+  }
+
+  // Split at all stationary points. This preserves double roots and
+  // intersections at the endpoints even between rendered samples.
+  const cuts=[c.lo,c.hi];
+  if(a>=k*b) {
+    const u=Math.asin(k*b/a);
+    for(const angle of [phi+u,phi+PI-u]) {
+      const s=angle+turn*Math.ceil((c.lo-angle)/turn);
+      if(s>c.lo && s<c.hi) cuts.push(s);
+    }
+  }
+  cuts.sort((x,y)=>x-y);
+  const values=cuts.map(d), roots=[];
+  for(const [i,s] of cuts.entries()) {
+    if(abs(values[i])<eps) {
+      if(!roots.length || s-roots.at(-1)>eps) roots.push(s);
+    } else if(i && abs(values[i-1])>=eps && values[i-1]*values[i]<0) {
+      roots.push(zero(d,cuts[i-1],s));
+    }
+  }
+  return {min:Math.min(...values),max:Math.max(...values),roots,transverse};
+}
+
+const tuy={beta:0,phi:PI/6,height:.25};
+const tuyCamera=camera('tuyCircle',.72,.115);
+camera('tuyHelix',tuyCamera.yaw,tuyCamera.pitch,tuyCamera);
+const circlePoint=s=>[cos(s),sin(s),0];
+const tuyTangent=()=>Math.atan(H*tuy.height);
+function drawTuyRange(id,{min,max}) {
+  const {w,line,dot,label}=drawing(id);
+  const X=d=>w/2+d*(w-72)/2.5;
+  const L=X(min), R=X(max), mid=(L+R)/2;
+  line([[16,22],[w-16,22]],grid);
+  line([[L,22],[R,22]],ice,3);
+  dot([L,22],ice,4);dot([R,22],ice,4);
+  line([[w/2,13],[w/2,31]],gold,2);
+  label([16,42],'Signed distance',muted,'left');
+  label([w/2,42],'d = 0',gold);
+  if(abs(max-min)<1e-10) label([mid,9],fixed(min),ice);
+  else {
+    label([Math.min(L,mid-26),9],signed(min),ice);
+    label([Math.max(R,mid+26),9],signed(max),ice);
+  }
+  $(id).setAttribute('aria-label','Signed distance from '+fixed(min)+' to '+fixed(max));
+}
+function drawTuyPath(arc,c,x,plane,normal,result) {
+  const {roots,transverse,coplanar}=result;
+  const name=arc?'arc':'circle', point=arc?source:circlePoint;
+  const circle=samples(0,turn,circlePoint);
+  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>plane(u,v));
+  const s=scene(arc?'tuyHelix':'tuyCircle',tuyCamera,c,[...circle,...corners,normal],0,
+    [c.lo-2,c.hi+2],arc);
+  s.path(corners,'#eab574aa',1.3,[],'#eab5741c');
+  for(const u of [-.6,-.2,.2,.6]) s.path([plane(u,-1),plane(u,1)],'#eab57426');
+  s.path(arc?s.arc:circle,ice,3);
+  if(arc) s.endpoints(ice,['A','B']);
+  else s.path([[0,0,0],x],muted,1,[3,4]);
+  for(const t of roots) s.path([point(t),x],gold,1.8,[4,3]);
+  const [nx,ny]=s.project(normal), [px,py]=s.project(x);
+  if(Math.hypot(nx-px,ny-py)>20) {
+    s.arrow([px,py],[nx,ny],ink);
+    s.label([nx,ny-10],'n',ink,'center',true);
+  }
+  s.mark(x,'voxel x',ink,6,-10,-10);
+  for(const t of roots) s.mark(point(t),null,gold,6);
+  const [qx,qy]=s.project(corners[0]);
+  s.label([qx,qy-10],'Π',gold,'center',true);
+  const n=roots.length, hit=roots.some(transverse);
+  const status=coplanar?'Coplanar':!n?'No intersection':!hit&&!arc?'Tangency':
+    n+(n===1?' intersection':' intersections');
+  text(name+'Status',status);
+  $(name+'Status').classList.toggle('active',!hit);
+  drawTuyRange(name+'Range',result);
+  const both=arc && roots.some(t=>abs(t-c.lo)<1e-9) && roots.some(t=>abs(t-c.hi)<1e-9);
+  text(name+'Note',arc?
+    !hit?'The arc meets the plane, but no intersection is transverse.':
+    both?'The plane contains A and B, so it contains the whole PI chord.':
+      'A and B lie on opposite sides. The PI arc must cross the plane.':
+    coplanar?'The whole circle lies in this plane. No intersection is transverse.':
+    !n?'The circle lies below the plane. One miss rules out completeness.':
+    !hit?'The circle touches the plane once. This contact is not transverse.':
+    tuy.height===0?'Every plane through the center meets the circle. Raise x and try Horizontal.':
+      'Two sources lie in this plane. The horizontal plane through x still misses.');
+}
+function renderTuy() {
+  const {beta,phi,height}=tuy, z=H*height, x=[0,0,z];
+  const c=unique({r:0,phi:0,z});
+  const normal=[.72*sin(beta)*cos(phi),.72*sin(beta)*sin(phi),z+.72*cos(beta)];
+  // The finite patch contains every intersection on both highlighted paths.
+  const plane=(u,v)=>[1.26*(u*cos(beta)*cos(phi)-v*sin(phi)),
+    1.26*(u*cos(beta)*sin(phi)+v*cos(phi)),z-1.26*u*sin(beta)];
+  for(const arc of [false,true]) drawTuyPath(arc,c,x,plane,normal,tuySection(c,z,beta,phi,arc));
+  for(const [id,value,unit] of [['Beta',beta*180/PI,'°'],['Phi',phi*180/PI,'°'],['Height',height,'']]) {
+    $('tuy'+id).value=value;
+    text('tuy'+id+'Out',fixed(value,id==='Phi'?1:2)+unit);
+  }
+  $('tuyTouch').disabled=height===0;
+}
+for(const [id,key] of [['Beta','beta'],['Phi','phi'],['Height','height']]) {
+  $('tuy'+id).oninput=e=>{
+    stopForEdit();
+    tuy[key]=Number(e.target.value)*(key==='height'?1:PI/180);
+    render();
+  };
+}
+for(const [id,angle] of [['Horizontal',()=>0],['Touch',tuyTangent],['Oblique',()=>PI/4],['Chord',()=>PI/2]]) {
+  $('tuy'+id).onclick=()=>{
+    stopForEdit();
+    tuy.beta=angle();
+    if(id==='Chord') tuy.phi=tuy.height*turn;
+    motion.tuy.dir=tuy.beta===PI/2?-1:1;
+    render();
+  };
+}
+
 const example=long=>({r:long ? .4 : .52,phi:long?PI:-PI/6,z:long ? 0 : .15*H});
 const points={'pi-line':example(false),'3pi':example(true)};
 let view, fraction=.33, snapped=false, choice=1, m=1.36, selected=0;
@@ -1436,6 +1632,7 @@ const longView=()=>view==='3pi';
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // Keep one animation clock. Each view retains its place and pause state.
 const motion={
+  tuy: {dir:1, buttons:['sweepTuy','tuyMobile'], label:'Sweep plane',hold:1500},
   'td-window': {dir:1, buttons:['sweepTD'], label:'Sweep source'},
   geometry: {dir:1, buttons:['btnPlayPsi'], label:'Sweep κ-planes'},
   'pi-line': {dir:1, buttons:['sweepChord','mobileSweep'], label:'Sweep chords'},
@@ -1516,6 +1713,9 @@ function advance(now) {
   } else if(longView()) {
     tour.theta=sweep(tour.theta,-limit,limit,15500,dt,[-mergeAngle,-foldAngle,foldAngle,mergeAngle]);
     points[view].z=longHeight(tour.theta);
+  } else if(view==='tuy') {
+    tuy.beta=sweep(tuy.beta,0,PI/2,11500,dt,tuy.height?[tuyTangent()]:[]);
+    if(tuy.beta===0) state.hold=1500;
   } else if(view==='crossings') {
     m=sweep(m,.8,1.48,11000,dt,[critical]);
   } else {
@@ -1679,6 +1879,7 @@ $('three').onclick=()=>pivot(1.48);
 
 function render() {
   if(view==='td-window') renderTD();
+  else if(view==='tuy') renderTuy();
   else if(view==='crossings') renderPlanes();
   else if(view==='pi-line' || longView()) renderChords();
 }
@@ -1694,6 +1895,7 @@ function changeView() {
   $('tdView').hidden=view!=='td-window';
   $('original').hidden=view!=='geometry';
   $('chords').hidden=!points[view];
+  $('tuyView').hidden=view!=='tuy';
   $('planes').hidden=view!=='crossings';
   const long=longView();
   if(points[view]) {
