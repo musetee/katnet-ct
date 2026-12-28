@@ -75,7 +75,7 @@ def default_psi_list(
     *,
     psi_samples: int | None = None,
 ) -> np.ndarray:
-    """Default filtering-line angle grid ``psi_list`` covering the TD window."""
+    """Nominal TD grid, before geometry-dependent interpolation support is added."""
     if detector_mode == "curve":
         alpha_m = float(detector_psize_u) * int(detector_cols) / 2.0
     elif detector_mode == "flat":
@@ -172,6 +172,81 @@ def build_wk_index_map(
     return w_k_index.to(device=target_device, dtype=dtype)
 
 
+def _td_bounds(
+    detector_mode: str, col_t: torch.Tensor, sdd_f: float, sod_f: float, pitch_f: float,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Lower and upper Tam-Danielsson heights in detector millimetres."""
+    if detector_mode == "flat":
+        factor = pitch_f / (2.0 * math.pi * sod_f * sdd_f) * (col_t * col_t + sdd_f * sdd_f)
+        proj_row_a = -factor * (0.5 * math.pi + torch.atan(col_t / sdd_f))
+        proj_row_b = factor * (0.5 * math.pi - torch.atan(col_t / sdd_f))
+    else:
+        factor = pitch_f * sdd_f / (2.0 * math.pi * sod_f) / torch.cos(col_t)
+        proj_row_a = -factor * (0.5 * math.pi + col_t)
+        proj_row_b = factor * (0.5 * math.pi - col_t)
+
+    w_bottom = torch.minimum(proj_row_a, proj_row_b).view(1, -1)
+    w_top = torch.maximum(proj_row_a, proj_row_b).view(1, -1)
+    return w_bottom, w_top
+
+
+def _bracket_td_rows(
+    psi: torch.Tensor,
+    mode: str,
+    cols: torch.Tensor,
+    rows: torch.Tensor,
+    cf1_cols: torch.Tensor,
+    cf1_rows: torch.Tensor,
+    sdd: float,
+    sod: float,
+    pitch: float,
+    dw: float,
+) -> torch.Tensor:
+    """Extend the automatic grid just enough for axial interpolation at PI endpoints.
+
+    A ray inside the TD window can sample a detector row just outside it.
+    CF5 zeros rows not spanned by the filtering curves. Keep the existing
+    samples and add whole curves only where CF3 can read measured data.
+    """
+    step = psi[-1] - psi[-2]
+    # The automatic grid is symmetric, with |psi_max| >= pi/2. Stop before
+    # the pole at pi and preserve the original order for negative pitch.
+    edge = psi[-1] + step * torch.arange(psi.numel() // 2, dtype=psi.dtype, device=psi.device)
+    edge = edge[edge.abs() < math.pi - 1e-7]
+    if edge.numel() < 2:
+        return psi
+    candidates = torch.cat((-edge, edge))
+
+    def indices(u: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
+        return build_wk_index_map(
+            mode, u, candidates, sdd, sod, pitch, dw, rows.numel(), cols.numel(),
+            row_coords=w, dtype=torch.float64,
+        ).view(2, -1, cols.numel())
+
+    # Each filtering line uses all detector columns. Neither end may rely
+    # on border padding, even when CF1 samples a shifted flat-panel grid.
+    source = indices(cf1_cols, cf1_rows)
+    # Flat-panel CF1 uses adjacent rows and replicates its last derivative.
+    last = rows.numel() - (2 if mode == "flat" else 1)
+    inside = ((source >= 0) & (source <= last)).all(dim=2).all(dim=0)
+    available = inside.cumprod(0).bool()[:, None]
+    lower, upper = _td_bounds(mode, cols, sdd, sod, pitch)
+    below = torch.floor((lower - rows[0]) / dw)
+    above = torch.ceil((upper - rows[0]) / dw)
+    low, high = indices(cols, rows)
+
+    # First crossing per column. A missing crossing returns zero, so an
+    # unreachable neighbour cannot force extension past the physical data.
+    def required(reached: torch.Tensor) -> int:
+        return int((reached & available).int().argmax(dim=0).max())
+
+    count = max(required(low <= below), required(high >= above))
+    if count == 0:
+        return psi
+    extra = edge[1 : count + 1]
+    return torch.cat((-extra.flip(0), psi, extra))
+
+
 def build_td_mask(
     detector_mode: str,
     col_coords,
@@ -199,17 +274,7 @@ def build_td_mask(
     col_t = _to_1d_float64(col_coords, "col_coords")
     row_t = _to_1d_float64(row_coords, "row_coords")
 
-    if detector_mode == "flat":
-        factor = pitch_f / (2.0 * math.pi * sod_f * sdd_f) * (col_t * col_t + sdd_f * sdd_f)
-        proj_row_a = -factor * (0.5 * math.pi + torch.atan(col_t / sdd_f))
-        proj_row_b = factor * (0.5 * math.pi - torch.atan(col_t / sdd_f))
-    else:
-        factor = pitch_f * sdd_f / (2.0 * math.pi * sod_f) / torch.cos(col_t)
-        proj_row_a = -factor * (0.5 * math.pi + col_t)
-        proj_row_b = factor * (0.5 * math.pi - col_t)
-
-    w_bottom = torch.minimum(proj_row_a, proj_row_b).view(1, -1)
-    w_top = torch.maximum(proj_row_a, proj_row_b).view(1, -1)
+    w_bottom, w_top = _td_bounds(detector_mode, col_t, sdd_f, sod_f, pitch_f)
     W = row_t.view(-1, 1).expand(row_t.numel(), col_t.numel())
 
     if a == 0.0:
@@ -560,6 +625,12 @@ class KatsevichPlan:
                 ),
                 dtype=torch.float64,
             )
+            # Explicit grids and sample counts keep their requested support.
+            if psi_samples is None:
+                psi_64 = _bracket_td_rows(
+                    psi_64, detector_mode, col_64, row_64, cf1_col_64, cf1_row_64,
+                    sdd_f, sod_f, pitch_f, dw,
+                )
         else:
             psi_64 = _to_1d_float64(psi_list, "psi_list")
             if psi_64.numel() < 2:

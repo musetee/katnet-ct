@@ -1,5 +1,6 @@
 # Revision update
 
+- Extend the automatic Katsevich filtering grid to cover the detector rows needed for interpolation at PI endpoints when the detector supports the extra curves. Explicit `psi_list` and `psi_samples` settings retain their previous behaviour. The [Gaussian phantom](https://katnet.musetee.org/phantom#slices) uses the updated reconstruction.
 - Differentiate a rigid axial shift of the source and detector. This does not enable arbitrary scanner geometry optimisation.
 - [Check derivatives](examples/differentiability/README.md) on synthetic projections.
 - [Load a 32-knot CF4 window](pretrained/liver_b30f/README.md) from a user-supplied JSON file.
