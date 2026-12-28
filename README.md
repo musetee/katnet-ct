@@ -33,7 +33,7 @@ KatNet is a PyTorch framework that connects measured helical CT projections, sca
   <br>
   <sub>
     Interactive 3D volume of a public clinical helical CT scan with a synchronized axial slice.
-    Try it live in the browser: <a href="https://katnet.musetee.org/3d"><b>3D CT Equalizer</b></a> · <a href="https://katnet.musetee.org/geometry"><b>Helical Geometry Playground</b></a>
+    <a href="https://katnet.musetee.org/3d"><b>3D CT Equalizer</b></a> · <a href="https://katnet.musetee.org/geometry"><b>Helical Geometry Playground</b></a> · <a href="https://katnet.musetee.org/phantom"><b>Gaussian phantom</b></a>
   </sub>
 </p>
 
@@ -146,7 +146,7 @@ Also available as Python functions in [`KatNet/baseline/recon_circular_fdk.py`](
 
 ## Interactive demos
 
-Both interactive demos run directly in the browser at **[katnet.musetee.org](https://katnet.musetee.org)** and are bundled as self-contained offline HTML files in `docs/`.
+All three demos run in the browser at **[katnet.musetee.org](https://katnet.musetee.org)** and are bundled as self-contained offline HTML files in `docs/`.
 
 <table>
   <tr>
@@ -164,6 +164,16 @@ Both interactive demos run directly in the browser at **[katnet.musetee.org](htt
       <p>
         <a href="https://katnet.musetee.org/geometry"><b>Launch live demo →</b></a> ·
         <a href="docs/katnet_geometry_playground.html">Offline HTML</a>
+      </p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <h3>Gaussian phantom</h3>
+      <p>Rotate the <a href="examples/differentiability/synthetic_helix.py">analytic phantom</a> used in the gradient checks. Toggle its three Gaussians to see how each contributes to the signed sum and the linked axial slice.</p>
+      <p>
+        <a href="https://katnet.musetee.org/phantom"><b>Launch live demo →</b></a> ·
+        <a href="docs/katnet_gaussian_phantom.html">Offline HTML</a>
       </p>
     </td>
   </tr>

@@ -37,3 +37,4 @@ ldct-benchmark
 
 # Cloudflare Static Assets build output
 dist/
+.wrangler/

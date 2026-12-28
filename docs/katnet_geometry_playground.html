@@ -32,6 +32,13 @@ a:hover,button:hover{color:var(--amber)}
  .tabs~.links{display:none}.tabs{margin-left:auto;gap:16px}
  .links{font-size:12px;gap:15px}
 }
+.tabs .short-name{display:none}
+@media(max-width:540px){
+ .tabs .short-name{display:inline}.tabs .full-name{display:none}
+}
+@media(max-width:410px){
+ .mast .brand span{display:none}
+}
 @media(max-width:370px){.mast{padding-inline:12px;gap:10px}.tabs{gap:10px;font-size:12px}.links{gap:10px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 input[type=range]{appearance:none;display:block;width:100%;min-width:0;height:26px;margin:0;background:none;cursor:pointer;accent-color:var(--ice)}
@@ -192,15 +199,16 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
 </head>
 <body>
 <header class="mast">
-  <a class="brand" href="./" data-pulse="nav-home">
+  <a class="brand" aria-label="KatNet home" href="./" data-pulse="nav-home">
     <svg viewBox="0 0 36 42" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
       <path d="M3 32C3 23 33 23 33 32S3 41 3 32V10C3 1 33 1 33 10S3 19 3 10" opacity=".42" stroke-dasharray="2 3"/>
       <path d="M33 8C33 18 3 15 3 24S33 28 33 19S3 15 3 11S19 1 29 5M3 24C3 33 33 26 33 32S13 42 5 36"/>
-    </svg>KatNet
+    </svg><span>KatNet</span>
   </a>
   <nav class="tabs" aria-label="Interactive figures">
     <a href="./3d" data-pulse="nav-3d">Reconstruction</a>
     <a aria-current="page" href="./geometry" data-pulse="nav-geometry">Geometry</a>
+    <a href="./phantom" data-pulse="nav-phantom"><span class="full-name">Gaussian phantom</span><span class="short-name">Phantom</span></a>
   </nav>
   <nav class="links" aria-label="External links">
     <a href="https://musetee.org" target="_blank" rel="noopener" data-pulse="nav-homepage">musetee.org<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 12 12 2M3 2h9v9"/></svg></a>
