@@ -12,6 +12,8 @@
 | Iterative | SIRT, CGLS, PWLS-Huber (CUDA and diffct) | [Run a solver](docs/reconstruction.md#iterative-reconstruction) |
 | Fusion | FS-Hybrid (Katsevich + WFBP) | [Fuse volumes](docs/reconstruction.md#frequency-fusion) |
 
+To try KatNet without training, [load the pretrained liver window](#use-the-pretrained-liver-window).
+
 ## Quick start
 
 Install from source with Python 3.11 or 3.12. The synthetic example runs on a CPU.
@@ -74,11 +76,23 @@ We reconstructed the [same liver slice as in the gallery](#reconstruction-galler
 
 Both sinograms show one central detector row over one rotation. Backprojection uses the rows and views required for each voxel. [How to read the panels](docs/reconstruction.md#reading-the-katsevich-pipeline)
 
-### Train a filter window
+### Use the pretrained liver window
 
-KatNet can also learn a shared **32-knot window** for the Katsevich Hilbert filter (CF4). PyTorch backpropagates gradients of an image-domain loss through the reconstruction to the window parameters.
+KatNet applies a shared [32-knot window](pretrained/liver_b30f/window.json) to the Katsevich Hilbert filter at CF4. We trained it on Mayo Clinic liver projections using B30f images as references.
 
-[Train and evaluate](KatNet/train/README.md) · [Load your own window](pretrained/liver_b30f/) · [Check gradients](examples/differentiability/) · [Python API](KatNet/README.md#python-api)
+After [installing from source](#quick-start), run this Python example from the repository root.
+
+```python
+from KatNet import KatNet
+from pretrained.liver_b30f import load_window
+
+window = load_window("pretrained/liver_b30f/window.json")
+model = KatNet(learnable_hilbert_window=window).eval()
+```
+
+To train a new window, KatNet backpropagates the image-domain loss through the reconstruction to the 32 parameters.
+
+[Reconstruct a DICOM-CT-PD scan with this window](pretrained/liver_b30f/#reconstruct-a-slice) · [Train your own window](KatNet/train/README.md) · [Check gradients](examples/differentiability/) · [Python API](KatNet/README.md#python-api)
 
 ## Citation and license
 
