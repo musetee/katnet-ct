@@ -10,8 +10,11 @@
 | Approach | Methods | Guide |
 | --- | --- | --- |
 | Analytical | Katsevich, CB-SSRB + FBP, helical FDK, WFBP | [Run all four](docs/reconstruction.md#analytical-reconstruction) |
-| Iterative | SIRT, CGLS, PWLS-Huber (CUDA and diffct) | [Run a solver](docs/reconstruction.md#iterative-reconstruction) |
+| Iterative | SIRT, CGLS, PWLS-Huber (CUDA, diffct or CTorch) | [Run a solver](docs/reconstruction.md#iterative-reconstruction) |
 | Fusion | FS-Hybrid (Katsevich + WFBP) | [Fuse volumes](docs/reconstruction.md#frequency-fusion) |
+
+[Run all three iterative solvers](docs/reconstruction.md#iterative-reconstruction) with `--backend diffct` (default) or `--backend ctorch`.
+For CTorch, [request access](https://github.com/JHU-AIAI-Shared/AIAI-CTorch#request-access) and install version 2.0.0 separately with matching CUDA and PyTorch. Use one GPU and a curved detector. SIRT and CGLS still need the `[diffct]` extra for their solvers.
 
 To try KatNet without training, [load the pretrained liver window](#use-the-pretrained-liver-window).
 
@@ -50,7 +53,7 @@ We timed each solver once per backend on the same Mayo chest scan. Both PWLS-Hub
 
 CTorch also offers a separable footprint (SF) projector. The timings above use its ray-driven projector and adjoint.
 
-The public iterative commands use diffct. The CTorch adapter is not included in this release. The analytical timings above were measured with the prior research build; equivalent opt-in acceleration (`accelerated=True` / `--accelerated`) is available for Katsevich, KatNet, helical FDK and WFBP ([usage and precision notes](docs/reconstruction.md#opt-in-accelerated-analytical-reconstruction)).
+The analytical timings above were measured with the prior research build; equivalent opt-in acceleration (`accelerated=True` / `--accelerated`) is available for Katsevich, KatNet, helical FDK and WFBP ([usage and precision notes](docs/reconstruction.md#opt-in-accelerated-analytical-reconstruction)).
 
 ## Quick start
 

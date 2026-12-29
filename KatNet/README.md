@@ -39,7 +39,7 @@ This single editable install sets up `KatNet`, the bundled `dicom_ct_pd` reader 
   the unchanged `build_geometry_dict` API; see its [README](dataset/scanner_cards/README.md).
 - `io.py`: shared scan loading, calibration, TIFF, and DICOM output.
 - `baseline/`: Katsevich, helical FDK, Rebin+FBP, WFBP, FS-Hybrid, SIRT, CGLS,
-  and PWLS-Huber (iterative projectors via optional `diffct`), centre
+  and PWLS-Huber ([iterative projectors](../docs/reconstruction.md#iterative-reconstruction) via diffct or CTorch), centre
   calibration, and batch tools.
 - `calibration/`: detector column-centre estimation from the projections and
   optional two-ROI HU calibration.
@@ -235,6 +235,18 @@ python -m KatNet.baseline.recon_sirt --help
 python -m KatNet.baseline.recon_cgls --help
 python -m KatNet.baseline.calibrate_center --help
 ```
+
+[SIRT, CGLS and PWLS-Huber](../docs/reconstruction.md#iterative-reconstruction) accept
+`--backend diffct` (default) or `--backend ctorch`. The latter requires a
+[separate CTorch installation](../docs/reconstruction.md#optional-ctorch-projector).
+In Python, pass `projector="ctorch"` to `build_projector`, `run_sirt` or
+`reconstruct_pwls_huber_diffct`. The `backend` keyword of `build_projector`
+selects a diffct kernel only.
+
+The CTorch adapter converts column angles to arc lengths in mm and maps
+table motion and focal shifts separately. A radial focal shift changes the
+modelled curvature slightly. The adapter rejects an estimated displacement
+above 0.02 column pitches at the detector edge.
 
 The SIRT command is a standalone iterative validation path; it is not part of
 `recon_batch`. It reuses KatNet's scanner and reconstruction geometry and runs

@@ -1,11 +1,11 @@
-"""Helical PWLS-Huber model-based iterative reconstruction on the diffct projector.
+"""Helical PWLS-Huber model-based iterative reconstruction with a selectable projection pair.
 
 Minimizes the convex penalized weighted least-squares objective in attenuation (mm^-1):
 
     Phi(mu) = 0.5 * || W^(1/2) (A mu - g) ||_2^2
             + beta * sum_j sum_{d in {z,y,x}} omega_d * psi_delta(mu_j - mu_{j + e_d})
 
-* A / A^T: the diffct helical cone-beam projector shared with SIRT and CGLS
+* A / A^T: the helical cone-beam projector shared with SIRT and CGLS
   (or any linear operator for the NumPy solver).
 * W: inverse-variance transmission weights w_i ~ exp(-g_i), mean 1, or uniform.
 * psi_delta: Huber potential (quadratic below delta, linear above), with
@@ -339,6 +339,7 @@ def reconstruct_pwls_huber_diffct(
     beta_rel: float | None = None,
     delta_mm_inv: float = 2.905e-4,  # ~15 HU at 70 keV water attenuation (0.019369 mm^-1)
     pad_z_half_mm: float | None = None,
+    projector: str = "diffct",
     padded: bool = True,
     apply_ffs: bool = True,
     step_scale: float = 1.0,
@@ -350,7 +351,7 @@ def reconstruct_pwls_huber_diffct(
     select_best_callback: bool = False,
     early_stop_patience: int | None = None,
 ) -> tuple[np.ndarray, dict[str, Any]]:
-    """GPU-accelerated 3D Helical Cone-Beam PWLS-Huber MBIR on diffct operators.
+    """GPU-accelerated 3D Helical Cone-Beam PWLS-Huber MBIR with diffct or CTorch.
 
     Operates strictly in linear attenuation space (mm^-1) on the exact same
     full-skull z-padded cubic solver grid as diffct CGLS, returning the volume
@@ -363,10 +364,16 @@ def reconstruct_pwls_huber_diffct(
     """
     import torch
     import torch.nn.functional as F
-    from KatNet.baseline.recon_sirt import build_projector, solver_grid
+    from KatNet.baseline.recon_sirt import build_projector, solver_grid, validate_projector
 
     t0 = time.perf_counter()
+    validate_projector(projector)
     dev = torch.device(device)
+    if projector == "ctorch":
+        from KatNet.baseline.ctorch_pair import require_ctorch, validate_measurements
+
+        validate_measurements(sinogram, geometry, weights)
+        require_ctorch(dev)
     backend = "auto" if dev.type == "cuda" else "torch"
     if dev.type == "cuda":
         torch.cuda.reset_peak_memory_stats(dev)
@@ -401,10 +408,11 @@ def reconstruct_pwls_huber_diffct(
         np.asarray(grid.center, dtype=np.float64),
         dev,
         apply_ffs=bool(apply_ffs),
-        backend=backend,
+        projector=projector,
+        **({"backend": backend} if projector == "diffct" else {}),
     )
 
-    # diffct expects (N_views, cols, rows)
+    # Both projectors expect (N_views, cols, rows)
     g_cr = torch.as_tensor(sinogram, device=dev, dtype=torch.float32).transpose(-2, -1).contiguous()
     w_cr: torch.Tensor | None = (
         None
@@ -657,6 +665,7 @@ def reconstruct_pwls_huber_diffct(
     wall_s = time.perf_counter() - t0
     info = {
         "solver": "pwls_huber",
+        "backend": projector,
         "ffs_enabled": bool(apply_ffs),
         "solver_shape": list(grid.shape),
         "solver_step_mm": float(grid.step),
@@ -763,9 +772,10 @@ def wfbp_warm_start(sinogram: np.ndarray, geometry: SimpleNamespace, device: str
 
 
 def pwls_huber_recon(args: argparse.Namespace) -> Path:
-    """Load the scan, run PWLS-Huber on the diffct projector and save the HU volume."""
-    from KatNet.baseline.recon_sirt import _postprocess, load_scan, save_reconstruction
+    """Load the scan, run PWLS-Huber with a selectable projection pair and save the HU volume."""
+    from KatNet.baseline.recon_sirt import _postprocess, cli_projector, load_scan, save_reconstruction
 
+    projector = cli_projector(args)
     if args.iterations <= 0:
         raise ValueError("--iterations must be positive")
     if args.gpu_id < 0:
@@ -777,6 +787,11 @@ def pwls_huber_recon(args: argparse.Namespace) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     sinogram, _, geometry, proj_parser = load_scan(args)
+    if projector == "ctorch":
+        from KatNet.baseline.ctorch_pair import validate_scan, validate_measurements
+
+        validate_scan(geometry)
+        validate_measurements(sinogram, geometry)
     raw_ma = getattr(proj_parser, "tube_current_ma", None)
     tube_current_ma = None
     if raw_ma is not None:
@@ -805,12 +820,12 @@ def pwls_huber_recon(args: argparse.Namespace) -> Path:
         sinogram, geometry, proj_parser, weights=weights, device=device,
         iterations=args.iterations, beta=1.0e4 if args.beta is None else args.beta,
         beta_rel=beta_rel, delta_mm_inv=args.delta_mm_inv, padded=not args.image_grid,
-        apply_ffs=apply_ffs, x0_target_grid=x0,
+        apply_ffs=apply_ffs, x0_target_grid=x0, projector=projector,
     )
     recon = _postprocess(volume, geometry, args)
     reconstruction_path = save_reconstruction(recon, output_dir, args, prefix="pwls_huber")
     summary = {
-        "algorithm": "PWLS-Huber (diffct)",
+        "algorithm": f"PWLS-Huber ({projector})",
         "projection_folder": str(args.proj_folder),
         "reconstruction_output": str(reconstruction_path),
         "output_format": "dicom" if args.save_dicom else "tiff",
@@ -829,14 +844,15 @@ def pwls_huber_recon(args: argparse.Namespace) -> Path:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    from KatNet.baseline.recon_sirt import add_scan_arguments
+    from KatNet.baseline.recon_sirt import add_scan_arguments, add_projector_argument
     from KatNet.logging_utils import add_logging_arguments
 
     parser = argparse.ArgumentParser(
-        description="Helical PWLS-Huber reconstruction on the diffct projector with the calibrated "
+        description="Helical PWLS-Huber reconstruction using the calibrated "
                     "KatNet geometry"
     )
     add_scan_arguments(parser, "outputs/pwls_huber_recon")
+    add_projector_argument(parser)
     parser.add_argument("--iterations", type=int, default=25, help="Conjugate-gradient iterations (default: 25)")
     parser.add_argument("--beta-rel", type=float, default=1.0e-3,
                         help="Prior strength relative to the median data curvature; 2e-4 keeps more "

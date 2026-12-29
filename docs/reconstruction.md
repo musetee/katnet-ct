@@ -105,7 +105,7 @@ For display, we average the projections within each plot pixel. Reconstruction u
 
 ## Iterative reconstruction
 
-The three iterative commands use the [diffct](https://github.com/sypsyp97/diffct) CUDA projector. Install the optional dependency, then run the method you need.
+All three commands default to the [diffct](https://github.com/sypsyp97/diffct) CUDA projector. Omit `--backend` or pass `--backend diffct` for the same result. Install the optional solver package from the repository root.
 
 ```bash
 python -m pip install -e ".[diffct]"
@@ -113,7 +113,7 @@ python -m pip install -e ".[diffct]"
 python -m KatNet.baseline.recon_sirt \
   --proj-folder data/projections \
   --img-folder data/images \
-  --output-dir outputs/sirt --iterations 20
+  --output-dir outputs/sirt --iterations 20 --backend diffct
 
 python -m KatNet.baseline.recon_cgls \
   --proj-folder data/projections \
@@ -128,7 +128,15 @@ python -m KatNet.baseline.recon_pwls_huber \
 
 These iteration counts illustrate the command syntax. [SIRT](../KatNet/baseline/recon_sirt.py) normalizes projection and voxel updates. [CGLS](../KatNet/baseline/recon_cgls.py) solves a least-squares problem on a padded grid and extracts the requested image grid. [PWLS-Huber](../KatNet/baseline/recon_pwls_huber.py) adds a Huber penalty and starts from WFBP by default.
 
-See [CGLS on multiple GPUs](scanner_cards_and_calibration.md#cgls-reconstruction-with-diffct) for distributed runs and resuming from a saved volume.
+### Optional CTorch projector
+
+1. Read the upstream [license](https://github.com/JHU-AIAI-Shared/AIAI-CTorch/blob/main/LICENSE.txt), [request access](https://github.com/JHU-AIAI-Shared/AIAI-CTorch#request-access) and follow the authors’ installation instructions for CTorch 2.0.0 with matching CUDA and PyTorch. KatNet does not download or bundle it. Follow the [upstream citation guidance](https://github.com/JHU-AIAI-Shared/AIAI-CTorch#references).
+2. Set `--backend ctorch` in any command above and choose a fresh output directory. SIRT and CGLS use the solvers in `.[diffct]` with either projector. PWLS-Huber with CTorch needs only the base KatNet installation and CTorch.
+3. Use a single CUDA GPU and a calibrated, uniformly sampled curved detector. The adapter uses the ray-driven forward and adjoint operators. It preserves the solver grid, detector order and WFBP initialization. It raises an error if the requested backend is unavailable.
+
+For a fixed CGLS iteration target, use `recon_sirt --algorithm cgls --iterations 30 --backend ctorch` with the same scan arguments. The standalone CGLS command monitors convergence. Resume with the backend recorded in the checkpoint. Older checkpoints use diffct.
+
+See [CGLS on multiple GPUs](scanner_cards_and_calibration.md#cgls-reconstruction-with-diffct) for distributed diffct runs and resuming from a saved volume.
 
 ## Frequency fusion
 

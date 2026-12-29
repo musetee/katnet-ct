@@ -209,17 +209,43 @@ def load_scan(args: argparse.Namespace):
     return loaded.sinogram, volume_shape, geometry, loaded.proj_parser
 
 
+def validate_projector(projector: str) -> None:
+    if projector not in ("diffct", "ctorch"):
+        raise ValueError(f"Unknown projector: {projector}")
+    if projector == "ctorch" and (int(os.environ.get("WORLD_SIZE", "1")) > 1
+                                  or torch.distributed.is_initialized()):
+        raise ValueError("CTorch supports a single GPU only. Use diffct for distributed runs.")
+
+
+def cli_projector(args: argparse.Namespace) -> str:
+    projector = getattr(args, "projector", "diffct")
+    validate_projector(projector)
+    if projector == "ctorch":
+        from KatNet.baseline.ctorch_pair import require_ctorch
+
+        require_ctorch(f"cuda:{args.gpu_id}")
+    return projector
+
+
 def build_projector(geometry: SimpleNamespace, proj_parser, volume_shape: tuple[int, int, int],
                     voxel_size: float, volume_center: np.ndarray, device: torch.device,
-                    *, apply_ffs: bool = True, **projector_options):
-    """diffct projector of the KatNet helical geometry for a cubic-voxel volume.
+                    *, apply_ffs: bool = True, projector: str = "diffct", **projector_options):
+    """Matched projector of the KatNet helical geometry for a cubic-voxel volume.
 
     Delegates per-view vector trajectory, detector geometry, and flying-focal-spot
     source displacement to :func:`dicom_ct_pd.vector_geometry.build_vector_geometry`.
     World coordinates are shifted so that ``volume_center`` lies at the volume
-    origin. ``projector_options`` go to ``diffct.Projector``, e.g. ``distributed=True``.
+    origin. With ``projector="diffct"``, ``backend`` selects a diffct kernel.
+    With ``projector="ctorch"``, the only option is ``view_chunk_size``.
     """
-    from diffct import Projector
+    validate_projector(projector)
+    if projector == "ctorch":
+        from KatNet.baseline.ctorch_pair import CTorchPair, validate_scan
+
+        unsupported = projector_options.keys() - {"view_chunk_size"}
+        if unsupported:
+            raise ValueError(f"Unsupported CTorch options: {sorted(unsupported)}")
+        validate_scan(geometry)
 
     vg = build_vector_geometry(
         geometry,
@@ -227,6 +253,10 @@ def build_projector(geometry: SimpleNamespace, proj_parser, volume_shape: tuple[
         volume_center=volume_center,
         apply_ffs=apply_ffs,
     )
+    if projector == "ctorch":
+        return CTorchPair(vg, volume_shape, voxel_size, device, **projector_options)
+
+    from diffct import Projector
     trajectory = tuple(torch.as_tensor(arr, device=device) for arr in vg.to_diffct_arrays())
 
     surface = None
@@ -279,6 +309,7 @@ def run_sirt(
     apply_ffs: bool = True,
     padded: bool = True,
     check_every: int = 20,
+    projector: str = "diffct",
 ) -> tuple[np.ndarray, dict]:
     """Run diffct SIRT or CGLS and return the volume on KatNet's (z, y, x) grid.
 
@@ -287,6 +318,7 @@ def run_sirt(
     CGLS is unconstrained: clamping its iterates would break the conjugate
     directions, so the min/max constraints apply to SIRT only.
     """
+    validate_projector(projector)
     from diffct import cgls, sirt
 
     if check_every <= 0:
@@ -300,10 +332,10 @@ def run_sirt(
     volume_shape, spacing_x = grid.shape, grid.step
     start = time.perf_counter()
     operator = build_projector(geometry, proj_parser, volume_shape, spacing_x, grid.center, device,
-                               apply_ffs=apply_ffs)
+                               apply_ffs=apply_ffs, projector=projector)
     logger.info("Solver grid: %s, padding z/y/x %s, FOV radius %.3f mm",
                 "padded" if padded else "image", grid.padding_zyx, grid.field_of_view_radius)
-    logger.info("diffct projector: %d views, detector %s, volume %s at %.4f mm, built in %.1f s",
+    logger.info(f"{projector} projector: %d views, detector %s, volume %s at %.4f mm, built in %.1f s",
                 operator.projection_shape[0], operator.detector_shape, volume_shape, spacing_x,
                 time.perf_counter() - start)
     measured = torch.from_numpy(np.ascontiguousarray(sinogram.transpose(0, 2, 1))).to(device)
@@ -343,7 +375,7 @@ def run_sirt(
 
     recon = resample_to_slices(result.volume[:, grid.image_y, grid.image_x], grid.z_start,
                                spacing_x, geometry.z_coord)
-    stats = dict(iterations=int(result.iterations), seconds=elapsed,
+    stats = dict(backend=projector, iterations=int(result.iterations), seconds=elapsed,
                  relative_residual=float(result.residual_history[-1] / measured_norm),
                  relative_normal_residual=float(torch.linalg.vector_norm(
                      operator.backproject(measured - operator.project(result.volume)))) / normal_norm,
@@ -396,6 +428,7 @@ def save_reconstruction(recon: np.ndarray, output_dir: Path, args: argparse.Name
 
 def sirt_recon(args: argparse.Namespace) -> Path:
     """Run standalone helical SIRT reconstruction and save outputs."""
+    projector = cli_projector(args)
     if args.iterations <= 0:
         raise ValueError("--iterations must be positive")
     if args.gpu_id < 0:
@@ -436,6 +469,7 @@ def sirt_recon(args: argparse.Namespace) -> Path:
         gpu_memory_log_path=gpu_memory_log_path,
         gpu_memory_sample_interval_seconds=args.gpu_memory_sample_interval_seconds,
         algorithm=args.algorithm,
+        projector=projector,
         apply_ffs=not args.no_ffs,
         padded=not args.image_grid,
         check_every=args.check_every,
@@ -447,7 +481,7 @@ def sirt_recon(args: argparse.Namespace) -> Path:
 
     gpu_memory_samples, gpu_memory_peak_mib = _gpu_memory_log_stats(gpu_memory_log_path)
     summary = {
-        "algorithm": f"diffct {args.algorithm.upper()}",
+        "algorithm": f"{projector} {args.algorithm.upper()}",
         "note": f"Helical {args.algorithm.upper()} reconstruction using shared KatNet geometry",
         "projection_folder": str(args.proj_folder),
         "image_folder": str(args.img_folder) if args.img_folder else None,
@@ -578,6 +612,11 @@ def add_scan_arguments(parser: argparse.ArgumentParser, default_output_dir: str)
     )
 
 
+def add_projector_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--backend", dest="projector", choices=("diffct", "ctorch"), default="diffct",
+                        help="Projection pair (default: diffct). CTorch 2.0.0 requires one GPU and a curved detector.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Standalone diffct SIRT or CGLS reconstruction from projection DICOMs using shared KatNet geometry"
@@ -585,6 +624,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--algorithm", choices=("sirt", "cgls"), default="sirt",
                         help="diffct solver (default: sirt); cgls ignores the min/max constraints")
     add_scan_arguments(parser, "outputs/sirt_recon")
+    add_projector_argument(parser)
     parser.add_argument("--iterations", type=int, default=50, help="Number of solver iterations")
     parser.add_argument("--check-every", type=int, default=20,
                         help="Normal-equation residual interval; 1 logs every iteration (extra forward/adjoint pair)")

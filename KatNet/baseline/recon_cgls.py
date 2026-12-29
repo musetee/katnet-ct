@@ -57,12 +57,15 @@ from KatNet.baseline.recon_sirt import (
     _NvidiaSmiMemoryMonitor,
     _postprocess,
     add_scan_arguments,
+    add_projector_argument,
+    cli_projector,
     build_projector,
     load_scan,
     reconstruction_voxel_spacing_mm,
     resample_to_slices,
     save_reconstruction,
     solver_grid,
+    validate_projector,
 )
 from KatNet.logging_utils import add_logging_arguments, configure_logging, configure_logging_from_args
 
@@ -112,7 +115,7 @@ def _norm(tensor: torch.Tensor) -> float:
     return float(torch.linalg.vector_norm(tensor))
 
 
-def _restore_checkpoint(output_dir: Path, x0: torch.Tensor, rank: int) -> dict:
+def _restore_checkpoint(output_dir: Path, x0: torch.Tensor, rank: int, projector: str = "diffct") -> dict:
     """Read the checkpoint on rank 0 and share its state or failure with every rank."""
     shared = [None, None]
     if rank == 0:
@@ -124,6 +127,9 @@ def _restore_checkpoint(output_dir: Path, x0: torch.Tensor, rank: int) -> dict:
                     or not all(isinstance(record.get(key), list)
                                for key in ("relative_residual", "relative_update", "seconds", "normal_residual"))):
                 raise ValueError("Invalid iteration history")
+            # Checkpoints predating backend selection always used diffct.
+            if record.get("backend", record.get("projector", "diffct")) != projector:
+                raise ValueError("Cannot resume CGLS with a different projector")
             path = output_dir / STATE_VOLUME
             with path.open("rb") as stream:
                 saved = np.load(stream, allow_pickle=False)
@@ -150,24 +156,27 @@ def _restore_checkpoint(output_dir: Path, x0: torch.Tensor, rank: int) -> dict:
 def run_cgls(measured: torch.Tensor, geometry: SimpleNamespace, detector: SimpleNamespace, device: torch.device,
              args: argparse.Namespace, output_dir: Path, rank: int, deadline: float) -> tuple[torch.Tensor, dict]:
     """Run CGLS on the solver grid; return the solver volume and the convergence record."""
+    projector = getattr(args, "projector", "diffct")
+    validate_projector(projector)
     distributed = dist.is_initialized()
     grid = solver_grid(geometry) if not args.image_grid else solver_grid(geometry, padded=False)
     x0 = torch.zeros(grid.shape, dtype=torch.float32, device=device)
     if args.resume:
-        record = _restore_checkpoint(output_dir, x0, rank)
+        record = _restore_checkpoint(output_dir, x0, rank, projector)
         logger.info("Resuming CGLS from iteration %d", record["iterations"])
     else:
         record = dict(iterations=0, relative_residual=[], relative_update=[], seconds=[], normal_residual=[])
 
+    record["backend"] = projector
     from diffct import cgls
 
     start = time.perf_counter()
     options = dict(distributed=True, partition="views") if distributed else {}
     operator = build_projector(geometry, detector, grid.shape, grid.step, grid.center, device,
-                               apply_ffs=not args.no_ffs, **options)
+                               apply_ffs=not args.no_ffs, projector=projector, **options)
     views = measured.shape[0]
     measured = measured[operator.view_slice].contiguous() if distributed else measured
-    logger.info("diffct projector: %d views on %d GPU(s), detector %s, solver volume %s at %.4f mm "
+    logger.info(f"{projector} projector: %d views on %d GPU(s), detector %s, solver volume %s at %.4f mm "
                 "(field of view radius %.1f mm, padding z/y/x %s), built in %.1f s",
                 views, dist.get_world_size() if distributed else 1, operator.detector_shape, grid.shape,
                 grid.step, grid.field_of_view_radius, grid.padding_zyx, time.perf_counter() - start)
@@ -250,6 +259,7 @@ def run_cgls(measured: torch.Tensor, geometry: SimpleNamespace, detector: Simple
         state_path.write_text(json.dumps(record), encoding="utf-8")
         logger.info("Saved the solver volume; --resume continues from it")
     stats = dict(
+        backend=projector,
         converged=bool(converged), stop_reason=reason, tolerance=float(args.tolerance),
         iterations=record["iterations"], iterations_this_run=int(result.iterations), seconds_this_run=elapsed,
         relative_normal_residual=final[1], relative_residual=float(result.residual_history[-1]) / measured_norm,
@@ -271,6 +281,7 @@ def image_volume(volume: torch.Tensor, grid: SimpleNamespace, geometry: SimpleNa
 
 def cgls_recon(args: argparse.Namespace, process_start: float) -> Path:
     """Run the CGLS reconstruction and save outputs (rank 0)."""
+    projector = cli_projector(args)
     if args.max_iterations <= 0:
         raise ValueError("--max-iterations must be positive")
     if not args.tolerance > 0.0:
@@ -309,7 +320,7 @@ def cgls_recon(args: argparse.Namespace, process_start: float) -> Path:
         gpu_memory_samples, gpu_memory_peak_mib = _gpu_memory_log_stats(gpu_memory_log_path)
         calibration = geometry.calibration
         summary = {
-            "algorithm": "diffct CGLS",
+            "algorithm": f"{projector} CGLS",
             "note": "Helical CGLS reconstruction using the calibrated KatNet geometry",
             "projection_folder": str(args.proj_folder),
             "image_folder": str(args.img_folder) if args.img_folder else None,
@@ -345,9 +356,10 @@ def cgls_recon(args: argparse.Namespace, process_start: float) -> Path:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="diffct CGLS reconstruction from projection DICOMs with the calibrated KatNet geometry; "
-                    "runs on one GPU or, under torchrun, on several GPUs and nodes"
+                    "runs on one GPU or, with diffct under torchrun, on several GPUs and nodes"
     )
     add_scan_arguments(parser, "outputs/cgls_recon")
+    add_projector_argument(parser)
     parser.add_argument("--max-iterations", type=int, default=3000,
                         help="Iteration limit, counting iterations of resumed runs (default: 3000)")
     parser.add_argument("--tolerance", type=float, default=1.0e-4,
