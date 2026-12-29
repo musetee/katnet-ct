@@ -15,6 +15,38 @@
 
 To try KatNet without training, [load the pretrained liver window](#use-the-pretrained-liver-window).
 
+### Runtime on one RTX A6000
+
+We report **ms per slice** by dividing the full-volume reconstruction time by the slice count. Timings exclude warm-up and file I/O.
+
+**Analytical methods and KatNet**
+
+- **Mayo chest** shows one timed run on the 314-slice full-dose scan in the gallery.
+- **Catphan PCCT** (pitch 1.0, 381 slices) and **Mayo liver** (205 slices) show the mean ± SD of three runs per scan with an optimized research build.
+
+| Method | Mayo chest | Catphan PCCT | Mayo liver |
+| --- | ---: | ---: | ---: |
+| Katsevich (no window) | 115.66 | 128.57 ± 0.21 | 190.71 ± 0.21 |
+| KatNet (learned window) | — | 128.76 ± 0.01 | 190.91 ± 0.12 |
+| CB-SSRB + FBP | 96.52 | 248.82 ± 0.59 | 195.95 ± 0.19 |
+| Helical FDK | 100.46 | 136.30 ± 0.15 | 168.75 ± 0.47 |
+| WFBP (Ram-Lak) | 481.83 | 382.04 ± 0.14 | 765.16 ± 0.33 |
+| WFBP (Hann) | — | 382.11 ± 0.03 | 765.28 ± 0.08 |
+
+A dash marks a setting we did not time.
+
+**Iterative methods**
+
+On the same Mayo chest scan, we timed each solver once with diffct 2.5.4 and once with CTorch 2.0.0. Both PWLS-Huber times include the same WFBP initialization.
+
+| Solver (iterations) | diffct | CTorch | CTorch / diffct |
+| --- | ---: | ---: | ---: |
+| CGLS (30) | 1,299 | 3,036 | 2.34× |
+| SIRT (100) | 4,431 | 10,136 | 2.29× |
+| PWLS-Huber (25) | 1,471 | 2,799 | 1.90× |
+
+The public iterative commands use diffct. The CTorch adapter and the optimized research build are not included in this release.
+
 ## Quick start
 
 Install from source with Python 3.11 or 3.12. The synthetic example runs on a CPU.
