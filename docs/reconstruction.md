@@ -57,6 +57,16 @@ Here `none` disables the optional window. CB-SSRB + FBP, helical FDK and WFBP st
 
 For a smaller output, add `slice_range: [51, 60]` under `defaults` if the scan has at least 60 slices. The [slice range](../KatNet/baseline/recon_batch_slice_range.md) is one-based and inclusive. Use a fresh output directory when changing the range or filtering settings.
 
+### Reading the Katsevich pipeline
+
+The [pipeline figure](assets/katsevich-pipeline.png) shows a new reconstruction of the [Mayo Clinic liver slice](../README.md#reconstruction-gallery) using the current code. Both sinograms show row 33 of the 64-row detector over one rotation centered on the slice. The 736 channels run horizontally and the 2,304 views run vertically.
+
+For display, we average the projections within each plot pixel. Reconstruction uses the original samples.
+
+- **Measured projections** span the full range of the binned line integrals, scaled from 0 to 1.
+- **Filtered projections** show the output of CF1–CF6 without an apodization window. Blue marks positive values and amber marks negative values. The limits ±1 correspond to the 99.5th percentile of the absolute binned values.
+- **Axial reconstruction** uses the required detector rows over each voxel’s PI interval. The display window matches the gallery (−110 to +190 HU).
+
 ## Iterative reconstruction
 
 The three iterative commands use the [diffct](https://github.com/sypsyp97/diffct) CUDA projector. Install the optional dependency, then run the method you need.
@@ -102,8 +112,6 @@ By default, the output takes frequencies below 0.10 cycles/mm from Katsevich and
 Run `python docs/phantom_gallery.py` to generate `outputs/phantom/gallery.png`. The [example](phantom_gallery.py) computes ray lengths through cylindrical rods, including the obliquity of each detector row. The analytic reference samples the same rods at pixel centres.
 
 The simulated scan has two turns, 420 views per turn and a curved detector with 24 rows and 256 columns. The [synthetic comparison](assets/phantom-gallery.png) shows the central 512 × 512 slice over a 160 mm field of view. All panels use a display range of −800 to +600 HU and the same 20 mm crop. The example uses CPU functions directly, with no DICOM input or training.
-
-The [pipeline](assets/katsevich-pipeline.png) shows detector row 13 of 24 before and after CF1–CF6. Columns run horizontally and views run vertically. Each sinogram is divided by its maximum absolute value.
 
 The [cover](assets/katnet-cover.png) uses the normalized geometry of the [interactive scanner](https://katnet.musetee.org/geometry). The amber arc marks the PI interval for a point on the rotation axis. The fan of rays lies in a κ-plane and traces a curve on the detector.
 

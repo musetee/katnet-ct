@@ -62,15 +62,17 @@ The same chest scan was reconstructed on a common voxel grid using Katsevich, 10
 
 McCollough, C., Chen, B., Holmes III, D., Duan, X., Yu, Z., Yu, L., Leng, S., Fletcher, J. (2020). *Low Dose CT Image and Projection Data (LDCT-and-Projection-data)* (Version 8) [dataset]. The Cancer Imaging Archive. DOI [10.7937/9NPB-2637](https://doi.org/10.7937/9NPB-2637).
 
-The gallery pairs vendor images with reconstructions from the [public chest and liver projections](https://www.cancerimagingarchive.net/collection/ldct-and-projection-data/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The National Institute of Biomedical Imaging and Bioengineering supported the collection through grants EB017095 and EB017185 (PI Cynthia McCollough).
+The gallery and pipeline use [public Mayo Clinic chest and liver data](https://www.cancerimagingarchive.net/collection/ldct-and-projection-data/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). We processed the measured projections to produce the sinograms, reconstructions and comparisons with the vendor images. The National Institute of Biomedical Imaging and Bioengineering supported the collection through grants EB017095 and EB017185 (PI Cynthia McCollough).
 
 </details>
 
 ## Katsevich pipeline
 
-![A simulated sinogram, the output of filtering stages CF1–CF6 and the unwindowed Katsevich reconstruction.](docs/assets/katsevich-pipeline.png)
+We reconstructed the [same liver slice as in the gallery](#reconstruction-gallery) from the full-dose Mayo Clinic projections.
 
-Both sinograms show one detector row over the first turn of the [rod phantom simulation](docs/reconstruction.md#synthetic-scan). Each is normalized by its own peak magnitude. Blue and amber indicate positive and negative filtered values, respectively.
+![A measured Mayo Clinic liver sinogram, the same detector row after CF1–CF6 filtering, and the unwindowed Katsevich reconstruction of the gallery slice.](docs/assets/katsevich-pipeline.png)
+
+Both sinograms show one central detector row over one rotation. Backprojection uses the rows and views required for each voxel. [How to read the panels](docs/reconstruction.md#reading-the-katsevich-pipeline)
 
 ### Train a filter window
 
