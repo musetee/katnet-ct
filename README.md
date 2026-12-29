@@ -24,7 +24,7 @@ We report **ms per slice** by dividing the full-volume reconstruction time by th
 - **Mayo chest** shows one timed run on the 314-slice full-dose scan in the gallery.
 - **Catphan PCCT** (pitch 1.0, 381 slices) and **Mayo liver** (205 slices) show the mean ± SD of three runs per scan with an optimized research build.
 
-| Method | Mayo chest | PCCT | Mayo liver |
+| Method | Mayo chest<br><sub>ms/slice</sub> | PCCT<br><sub>ms/slice</sub> | Mayo liver<br><sub>ms/slice</sub> |
 | --- | ---: | ---: | ---: |
 | Katsevich (no window) | 115.66 | 128.57 ± 0.21 | 190.71 ± 0.21 |
 | KatNet (learned window) | — | 128.76 ± 0.01 | 190.91 ± 0.12 |
@@ -37,13 +37,18 @@ A dash marks a setting we did not time.
 
 **Iterative methods**
 
-On the same Mayo chest scan, we timed each solver once with diffct 2.5.4 and once with CTorch 2.0.0. Both PWLS-Huber times include the same WFBP initialization.
+We timed each solver once per backend on the same Mayo chest scan. Both PWLS-Huber times include the same WFBP initialization.
 
-| Solver (steps) | diffct | CTorch | CTorch / diffct |
-| --- | ---: | ---: | ---: |
-| CGLS (30) | 1,299 | 3,036 | 2.34× |
-| SIRT (100) | 4,431 | 10,136 | 2.29× |
-| PWLS-Huber (25) | 1,471 | 2,799 | 1.90× |
+| Solver (steps) | diffct (Siddon)<br><sub>ms/slice</sub> | CTorch (ray-driven)<br><sub>ms/slice</sub> |
+| --- | ---: | ---: |
+| CGLS (30) | 1,299 | 3,036 |
+| SIRT (100) | 4,431 | 10,136 |
+| PWLS-Huber (25) | 1,471 | 2,799 |
+
+- **diffct 2.5.4** · [GitHub](https://github.com/sypsyp97/diffct) · [Software DOI](https://doi.org/10.5281/zenodo.14999333) · [Sun et al. (2026)](https://doi.org/10.20944/preprints202605.1446.v2)
+- **CTorch 2.0.0** · [GitHub](https://github.com/JHU-AIAI-Shared/AIAI-CTorch) · [Jiang, Gang and Stayman (2025)](https://arxiv.org/abs/2503.16741)
+
+CTorch also offers a separable footprint (SF) projector. The timings above use its ray-driven projector and adjoint.
 
 The public iterative commands use diffct. The CTorch adapter and the optimized research build are not included in this release.
 
