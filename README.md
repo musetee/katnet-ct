@@ -1,4 +1,4 @@
-[![KatNet — Helical CT reconstruction. Scan schematic around a reconstructed synthetic rod phantom.](docs/assets/katnet-cover.png)](https://katnet.musetee.org/)
+[![KatNet — Helical CT reconstruction. A helical source trajectory, rays in a κ-plane and their trace on a curved detector.](docs/assets/katnet-cover.png)](https://katnet.musetee.org/)
 
 **Reconstruct helical CT directly from DICOM-CT-PD projections.** Compare seven reconstruction methods and one frequency-split hybrid without training. KatNet reads the voxel grid from the matching image headers.
 
@@ -23,7 +23,7 @@ python -m pip install -e .
 python docs/phantom_gallery.py
 ```
 
-The example writes the [gallery](#reconstruction-gallery) to `outputs/phantom/gallery.png`.
+The [CPU example](docs/phantom_gallery.py) saves a [synthetic rod phantom comparison](docs/assets/phantom-gallery.png) to `outputs/phantom/gallery.png`.
 
 ### Reconstruct a DICOM-CT-PD scan
 
@@ -42,15 +42,35 @@ For projection reading alone, install the [standalone DICOM-CT-PD reader](dicom_
 
 ## Reconstruction gallery
 
-![Synthetic rod phantom and reconstructions from Katsevich, CB-SSRB with FBP, helical FDK, WFBP and FS-Hybrid. The outlined area is enlarged to the right of each slice.](docs/assets/phantom-gallery.png)
+**Liver CT · [Mayo Clinic LDCT 2020](https://doi.org/10.7937/9NPB-2637)**
 
-The [CPU example](docs/phantom_gallery.py) simulates one scan of a rod phantom. Each panel shows the same slice and a 20 mm detail at −800 to +600 HU. FS-Hybrid combines the low frequencies of Katsevich with the high frequencies of WFBP.
+The top row compares three analytical reconstructions and KatNet with the vendor image of the same slice. The next two rows show the boxed region and its signed error map (reconstruction − vendor, ±200 HU).
+
+![Liver CT with the vendor reference, Katsevich, helical FDK, rebinning plus FBP and KatNet. Each reconstruction is shown with a magnified detail and its error map.](docs/assets/gallery_analytical_liver.png)
+
+<details>
+<summary>Chest CT · Compare Katsevich, SIRT and CGLS</summary>
+
+The same chest scan was reconstructed on a common voxel grid using Katsevich, 100 SIRT iterations and 30 CGLS iterations.
+
+![Chest CT with the vendor image and three reconstructions, magnified lung vessel details and signed differences from the vendor image.](docs/assets/gallery_iterative_chest.png)
+
+</details>
+
+<details>
+<summary>Data source and acknowledgements</summary>
+
+McCollough, C., Chen, B., Holmes III, D., Duan, X., Yu, Z., Yu, L., Leng, S., Fletcher, J. (2020). *Low Dose CT Image and Projection Data (LDCT-and-Projection-data)* (Version 8) [dataset]. The Cancer Imaging Archive. DOI [10.7937/9NPB-2637](https://doi.org/10.7937/9NPB-2637).
+
+The gallery pairs vendor images with reconstructions from the [public chest and liver projections](https://www.cancerimagingarchive.net/collection/ldct-and-projection-data/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The National Institute of Biomedical Imaging and Bioengineering supported the collection through grants EB017095 and EB017185 (PI Cynthia McCollough).
+
+</details>
 
 ## Katsevich pipeline
 
 ![A simulated sinogram, the output of filtering stages CF1–CF6 and the unwindowed Katsevich reconstruction.](docs/assets/katsevich-pipeline.png)
 
-Both sinograms show one detector row over the first turn of the simulation. Each is normalized by its own peak magnitude. Blue and amber indicate positive and negative filtered values, respectively.
+Both sinograms show one detector row over the first turn of the [rod phantom simulation](docs/reconstruction.md#synthetic-scan). Each is normalized by its own peak magnitude. Blue and amber indicate positive and negative filtered values, respectively.
 
 ### Train a filter window
 

@@ -1,4 +1,4 @@
-"""Reproduce the README gallery on a CPU using a synthetic helical scan.
+"""Compare reconstructions of a synthetic rod phantom on a CPU.
 
 Run from the repository root after installing katnet-ct. No DICOMs, trained
 weights or optional projectors are needed. All distances are in mm.

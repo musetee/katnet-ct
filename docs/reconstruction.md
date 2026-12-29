@@ -101,9 +101,11 @@ By default, the output takes frequencies below 0.10 cycles/mm from Katsevich and
 
 Run `python docs/phantom_gallery.py` to generate `outputs/phantom/gallery.png`. The [example](phantom_gallery.py) computes ray lengths through cylindrical rods, including the obliquity of each detector row. The analytic reference samples the same rods at pixel centres.
 
-The simulated scan has two turns, 420 views per turn and a curved detector with 24 rows and 256 columns. The gallery compares the central 512 × 512 slice on a 160 mm field of view. All panels use a display range of −800 to +600 HU and the same 20 mm crop. The example uses CPU functions directly, with no DICOM input or training.
+The simulated scan has two turns, 420 views per turn and a curved detector with 24 rows and 256 columns. The [synthetic comparison](assets/phantom-gallery.png) shows the central 512 × 512 slice over a 160 mm field of view. All panels use a display range of −800 to +600 HU and the same 20 mm crop. The example uses CPU functions directly, with no DICOM input or training.
 
-The [cover](assets/katnet-cover.png) shows a schematic helix around the Katsevich slice. The drawing is not to scale. The [pipeline](assets/katsevich-pipeline.png) shows detector row 13 of 24 before and after CF1–CF6. Columns run horizontally and views run vertically. Each sinogram is divided by its maximum absolute value.
+The [pipeline](assets/katsevich-pipeline.png) shows detector row 13 of 24 before and after CF1–CF6. Columns run horizontally and views run vertically. Each sinogram is divided by its maximum absolute value.
+
+The [cover](assets/katnet-cover.png) uses the normalized geometry of the [interactive scanner](https://katnet.musetee.org/geometry). The amber arc marks the PI interval for a point on the rotation axis. The fan of rays lies in a κ-plane and traces a curve on the detector.
 
 The [Gaussian phantom demo](https://katnet.musetee.org/phantom#slices) uses a separate analytic phantom. Move the slice slider to compare the reference, reconstruction and signed difference.
 
