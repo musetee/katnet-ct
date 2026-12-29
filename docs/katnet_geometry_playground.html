@@ -195,6 +195,11 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
 @media(max-width:520px){
  #tdView h1{font-size:clamp(23px,6.7vw,34px)}
 }
+.tabs a{white-space:nowrap}.tabs .recon-short{display:none}
+@media(max-width:600px){.tabs .short-name{display:inline}.tabs .full-name{display:none}}
+@media(max-width:490px){.tabs .recon-name{display:none}.tabs .recon-short{display:inline}}
+@media(max-width:860px){.mast .links{display:none}.mast{gap:22px}.tabs{margin-left:auto}}
+@media(max-width:590px){.mast{gap:12px}.tabs{gap:12px}.mast .brand span{display:none}}
 </style>
 </head>
 <body>
@@ -206,7 +211,8 @@ footer{color:var(--muted);font-size:12px;padding-block:22px;border-top:1px solid
     </svg><span>KatNet</span>
   </a>
   <nav class="tabs" aria-label="Interactive figures">
-    <a href="./3d" data-pulse="nav-3d">Reconstruction</a>
+    <a href="./3d" data-pulse="nav-3d"><span class="recon-name">Reconstruction</span><span class="recon-short">3D</span></a>
+    <a href="./gallery" data-pulse="nav-gallery">Gallery</a>
     <a aria-current="page" href="./geometry" data-pulse="nav-geometry">Geometry</a>
     <a href="./phantom" data-pulse="nav-phantom"><span class="full-name">Gaussian phantom</span><span class="short-name">Phantom</span></a>
   </nav>

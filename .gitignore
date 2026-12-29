@@ -4,6 +4,7 @@ build/*
 *.whl
 *.png
 !docs/assets/*.png
+!docs/gallery-assets/*.png
 *.egg-info*
 *__pycache__*
 *.tiff

@@ -314,6 +314,15 @@ th:first-child,td:first-child {text-align:left}
   .comparing .reading {height:25px}
   .comparing #z,#diffRamp {margin-top:4px}
 }
+.tabs a{white-space:nowrap}.tabs .recon-short{display:none}
+@media(max-width:600px){.tabs .short-name{display:inline}.tabs .full-name{display:none}}
+@media(max-width:490px){.tabs .recon-name{display:none}.tabs .recon-short{display:inline}}
+@media(min-width:741px) and (max-width:980px){
+ header{gap:20px}.tabs{gap:18px}.tools{gap:5px}.tools .inline span{display:none}.tools #reset,.tools .inline{width:36px;padding:0}
+}
+@media(max-width:650px){.tabs .short-name{display:inline}.tabs .full-name{display:none}.brand span{display:none}}
+@media(max-width:540px){.tabs .recon-name{display:none}.tabs .recon-short{display:inline}}
+@media(max-width:355px){header{padding-inline:8px;gap:4px}.tools .inline,#reset{width:29px}.tabs{gap:7px}}
 </style>
 </head>
 <body>
@@ -325,7 +334,8 @@ th:first-child,td:first-child {text-align:left}
     </svg><span>KatNet</span>
   </a>
   <nav class="tabs" aria-label="Interactive figures">
-    <a href="./3d" data-pulse="nav-3d">Reconstruction</a>
+    <a href="./3d" data-pulse="nav-3d"><span class="recon-name">Reconstruction</span><span class="recon-short">3D</span></a>
+    <a href="./gallery" data-pulse="nav-gallery">Gallery</a>
     <a href="./geometry" data-pulse="nav-geometry">Geometry</a>
     <a aria-current="page" href="./phantom" data-pulse="nav-phantom"><span class="full-name">Gaussian phantom</span><span class="short-name">Phantom</span></a>
   </nav>
