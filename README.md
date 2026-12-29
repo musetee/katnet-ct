@@ -1,10 +1,11 @@
-[![KatNet — Helical CT reconstruction. A helical source trajectory, rays in a κ-plane and their trace on a curved detector.](docs/assets/katnet-cover.png)](https://katnet.musetee.org/)
+![KatNet — Helical CT reconstruction. A helical source trajectory, rays in a κ-plane and their trace on a curved detector.](docs/assets/katnet-cover.png)
 
 **Reconstruct helical CT directly from DICOM-CT-PD projections.** Compare seven reconstruction methods and one frequency-split hybrid without training. KatNet reads the voxel grid from the matching image headers.
 
-[3D viewer](https://katnet.musetee.org/3d) · [Scan geometry](https://katnet.musetee.org/geometry) · [Gaussian phantom](https://katnet.musetee.org/phantom#slices)
-
 ## Reconstruction methods
+
+[**Open the interactive gallery ↗**<br>
+![Ten reconstructions of the same Mayo 2020 chest CT slice alongside the scanner reference. The three iterative methods are shown with both diffct and CTorch.](docs/assets/reconstruction-gallery.png)](https://katnet.musetee.org/gallery)
 
 | Approach | Methods | Guide |
 | --- | --- | --- |
