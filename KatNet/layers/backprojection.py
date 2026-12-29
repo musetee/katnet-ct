@@ -28,6 +28,7 @@ class KatsevichBackprojectionGPU(nn.Module):
         backproject_lambda_chunk_size: int = 8,
         lambda_range_method: str = "pi_line",
         interp_mode: str = "bilinear",
+        accelerated: bool = False,
     ):
         super().__init__()
         self.backproject_lambda_chunk_size = int(backproject_lambda_chunk_size)
@@ -37,8 +38,11 @@ class KatsevichBackprojectionGPU(nn.Module):
             )
         if interp_mode not in {"bilinear", "bicubic"}:
             raise ValueError(f"interp_mode must be 'bilinear' or 'bicubic', got {interp_mode!r}")
+        if not isinstance(accelerated, bool):
+            raise TypeError("accelerated must be true or false")
         self.lambda_range_method = lambda_range_method
         self.interp_mode = str(interp_mode)
+        self.accelerated = accelerated
 
     def forward(
         self,
@@ -71,8 +75,13 @@ class KatsevichBackprojectionGPU(nn.Module):
         td_mask=None,
         device: Optional[torch.device] = None,
         g_filtered_provider=None,
+        accelerated: bool | None = None,
     ) -> torch.Tensor:
         del total_projs, Nx, Ny  # Derived directly from view_angles and x_vox/y_vox shapes.
+        default_accelerated = bool(getattr(self, "accelerated", False))
+        use_accelerated = default_accelerated if accelerated is None else accelerated
+        if not isinstance(use_accelerated, bool):
+            raise TypeError("accelerated must be true or false")
         dev = torch.device(device) if device is not None else x_vox.device
         dtype = x_vox.dtype if x_vox.dtype in (torch.float32, torch.float64) else torch.float32
         src_angles = float(lambda_0) + as_1d_tensor(source_pos, device=dev, dtype=torch.float64)
@@ -108,6 +117,7 @@ class KatsevichBackprojectionGPU(nn.Module):
             backproject_lambda_chunk_size=self.backproject_lambda_chunk_size,
             g_filtered_provider=g_filtered_provider,
             interp_mode=self.interp_mode,
+            accelerated=use_accelerated,
         )
 
 

@@ -306,6 +306,22 @@ def _nearest_source_indices(source_z: torch.Tensor, z_values: torch.Tensor) -> t
     return torch.argmin(distances, dim=0)
 
 
+def active_z_slice_indices_for_fdk(
+    window_start: np.ndarray,
+    window_end: np.ndarray,
+    view_start: int,
+    view_end: int,
+) -> list[int]:
+    """Return slice indices whose ``[window_start, window_end)`` overlaps ``[view_start, view_end)``."""
+    v_start = int(view_start)
+    v_end = int(view_end)
+    return [
+        int(j)
+        for j in range(int(len(window_start)))
+        if int(window_start[j]) < v_end and int(window_end[j]) > v_start
+    ]
+
+
 def backproject_helical_fdk(
     filtered_cpu: torch.Tensor,
     u_flat_cpu: torch.Tensor,
@@ -316,14 +332,25 @@ def backproject_helical_fdk(
     dtype: torch.dtype,
     z_chunk_size: int,
     view_chunk_size: int,
+    accelerated: bool = False,
 ) -> torch.Tensor:
-    """FDK backprojection on the native, potentially anisotropic voxel grid."""
+    """FDK backprojection on the native, potentially anisotropic voxel grid.
+
+    When ``accelerated=True``, skips slices whose sliding 360-degree view
+    window does not intersect the active view subchunk, hoists z-independent
+    transverse detector coordinates, and uses zero-copy detector sampling.
+    Unsupported or non-finite configurations fall back explicitly to the
+    standard unpruned loop.
+    """
+    if not isinstance(accelerated, bool):
+        raise TypeError("accelerated must be true or false")
     x = torch.as_tensor(geometry.x_coord, device=device, dtype=dtype)
     y = torch.as_tensor(geometry.y_coord, device=device, dtype=dtype)
     z_all = torch.as_tensor(geometry.z_coord, device=device, dtype=dtype)
+    H, W = int(y.numel()), int(x.numel())
     yy, xx = torch.meshgrid(y, x, indexing="ij")
-    xx = xx.view(1, 1, y.numel(), x.numel())
-    yy = yy.view(1, 1, y.numel(), x.numel())
+    xx = xx.view(1, 1, H, W)
+    yy = yy.view(1, 1, H, W)
 
     source_angles = torch.as_tensor(
         np.asarray(geometry.source_pos) + float(geometry.lambda_0),
@@ -349,9 +376,49 @@ def backproject_helical_fdk(
     delta_angle = abs(float(geometry.delta_s))
     sod = float(geometry.sod)
     sdd = float(geometry.sdd)
+    n_cols = int(geometry.detector_cols)
+    n_rows = int(geometry.detector_rows)
+
+    use_accelerated = accelerated
+    if use_accelerated:
+        finite_ok = (
+            bool(torch.isfinite(source_z).all())
+            and bool(torch.isfinite(source_angles).all())
+            and bool(torch.isfinite(x).all())
+            and bool(torch.isfinite(y).all())
+            and bool(torch.isfinite(z_all).all())
+            and bool(torch.isfinite(u_flat).all())
+            and bool(torch.isfinite(v_flat).all())
+            and math.isfinite(sod)
+            and sod > 0.0
+            and math.isfinite(sdd)
+            and sdd > 0.0
+            and math.isfinite(du)
+            and du > 0.0
+            and math.isfinite(dv)
+            and dv > 0.0
+            and math.isfinite(delta_angle)
+            and delta_angle > 0.0
+            and n_cols >= 2
+            and n_rows >= 2
+        )
+        strictly_inside_orbit = False
+        if finite_ok and x.numel() > 0 and y.numel() > 0:
+            r_max = math.sqrt(float((x * x).max().item() + (y * y).max().item()))
+            sod_guard = 4.0 * float(np.spacing(np.float32(max(sod, 1.0))))
+            strictly_inside_orbit = math.isfinite(r_max) and (r_max < sod - sod_guard)
+        elif finite_ok:
+            strictly_inside_orbit = True
+        if not (finite_ok and strictly_inside_orbit):
+            logger.info(
+                "Opt-in helical FDK acceleration requires finite geometry, positive "
+                "angular step, voxels strictly inside the source orbit, and at least "
+                "2 detector rows/columns; falling back to standard backprojection"
+            )
+            use_accelerated = False
 
     reconstruction = torch.zeros(
-        (z_all.numel(), y.numel(), x.numel()),
+        (z_all.numel(), H, W),
         device="cpu",
         dtype=dtype,
     )
@@ -363,27 +430,139 @@ def backproject_helical_fdk(
     ):
         z_end = min(z_start + z_chunk_size, z_all.numel())
         z_values = z_all[z_start:z_end]
+        Bz = int(z_values.numel())
         nearest = _nearest_source_indices(source_z, z_values)
         window_start = torch.clamp(nearest - half_before, min=0, max=max_window_start)
         window_end = window_start + views_per_turn
-        first_view = int(torch.min(window_start).item())
-        last_view = int(torch.max(window_end).item())
+        if not use_accelerated:
+            first_view = int(torch.min(window_start).item())
+            last_view = int(torch.max(window_end).item())
 
-        z_grid = z_values.view(1, -1, 1, 1)
-        chunk_reconstruction = torch.zeros(
-            (z_values.numel(), y.numel(), x.numel()),
-            device=device,
-            dtype=dtype,
-        )
+            z_grid = z_values.view(1, -1, 1, 1)
+            chunk_reconstruction = torch.zeros(
+                (Bz, H, W),
+                device=device,
+                dtype=dtype,
+            )
+
+            for view_start in range(first_view, last_view, view_chunk_size):
+                view_end = min(view_start + view_chunk_size, last_view)
+                view_indices = torch.arange(
+                    view_start,
+                    view_end,
+                    device=device,
+                    dtype=torch.int64,
+                )
+                angles = source_angles[view_start:view_end]
+                cos_angle = torch.cos(angles).view(-1, 1, 1, 1)
+                sin_angle = torch.sin(angles).view(-1, 1, 1, 1)
+                z_source = source_z[view_start:view_end].view(-1, 1, 1, 1)
+
+                denominator = sod - xx * cos_angle - yy * sin_angle
+                transverse = -xx * sin_angle + yy * cos_angle
+                u_star = (sdd * transverse / denominator).expand(
+                    -1,
+                    Bz,
+                    -1,
+                    -1,
+                )
+                v_star = sdd * (z_grid - z_source) / denominator
+
+                u_index = (u_star - u0) / du
+                v_index = (v_star - v0) / dv
+                valid_detector = (
+                    (denominator > 0)
+                    & (u_index >= 0)
+                    & (u_index <= n_cols - 1)
+                    & (v_index >= 0)
+                    & (v_index <= n_rows - 1)
+                )
+
+                u_normalized = 2.0 * u_index / (n_cols - 1) - 1.0
+                v_normalized = 2.0 * v_index / (n_rows - 1) - 1.0
+                grid = torch.stack(
+                    (
+                        u_normalized.reshape(-1, H, W),
+                        v_normalized.reshape(-1, H, W),
+                    ),
+                    dim=-1,
+                )
+
+                detector = filtered_cpu[view_start:view_end].to(
+                    device=device,
+                    dtype=dtype,
+                )
+                detector = detector[:, None, :, :].expand(
+                    -1,
+                    Bz,
+                    -1,
+                    -1,
+                )
+                detector = detector.reshape(
+                    -1,
+                    1,
+                    n_rows,
+                    n_cols,
+                )
+                sampled = F.grid_sample(
+                    detector,
+                    grid,
+                    mode="bilinear",
+                    padding_mode="zeros",
+                    align_corners=True,
+                ).reshape(view_end - view_start, Bz, H, W)
+
+                view_window = (
+                    (view_indices[:, None] >= window_start[None, :])
+                    & (view_indices[:, None] < window_end[None, :])
+                ).view(
+                    view_end - view_start,
+                    Bz,
+                    1,
+                    1,
+                )
+                # Virtual flat detector sits at distance sdd (magnified by sdd / sod
+                # relative to the isocenter plane), so the 360-deg FDK weight carries
+                # 0.5 * sod * sdd / V^2 rather than sdd^2 / V^2.
+                contribution = (
+                    sampled
+                    * (0.5 * sod * sdd) / (denominator * denominator)
+                    * valid_detector
+                    * view_window
+                )
+                chunk_reconstruction += contribution.sum(dim=0) * delta_angle
+                del detector, sampled, contribution, grid
+
+            reconstruction[z_start:z_end].copy_(chunk_reconstruction.detach().cpu())
+            continue
+
+        ws_cpu = window_start.detach().cpu().numpy()
+        we_cpu = window_end.detach().cpu().numpy()
+        first_view = int(np.min(ws_cpu))
+        last_view = int(np.max(we_cpu))
+        chunk_reconstruction = torch.zeros((Bz, H, W), device=device, dtype=dtype)
 
         for view_start in range(first_view, last_view, view_chunk_size):
             view_end = min(view_start + view_chunk_size, last_view)
-            view_indices = torch.arange(
-                view_start,
-                view_end,
-                device=device,
-                dtype=torch.int64,
-            )
+            Bv = view_end - view_start
+            active_js = active_z_slice_indices_for_fdk(ws_cpu, we_cpu, view_start, view_end)
+            if not active_js:
+                continue
+
+            is_contig = active_js == list(range(active_js[0], active_js[-1] + 1))
+            if is_contig:
+                j0, j1 = active_js[0], active_js[-1] + 1
+                z_sub = z_values[j0:j1]
+                ws_sub = window_start[j0:j1]
+                we_sub = window_end[j0:j1]
+            else:
+                idx_t = torch.tensor(active_js, device=device, dtype=torch.long)
+                z_sub = z_values.index_select(0, idx_t)
+                ws_sub = window_start.index_select(0, idx_t)
+                we_sub = window_end.index_select(0, idx_t)
+            Bz_act = int(z_sub.numel())
+
+            view_indices = torch.arange(view_start, view_end, device=device, dtype=torch.int64)
             angles = source_angles[view_start:view_end]
             cos_angle = torch.cos(angles).view(-1, 1, 1, 1)
             sin_angle = torch.sin(angles).view(-1, 1, 1, 1)
@@ -391,78 +570,40 @@ def backproject_helical_fdk(
 
             denominator = sod - xx * cos_angle - yy * sin_angle
             transverse = -xx * sin_angle + yy * cos_angle
-            u_star = (sdd * transverse / denominator).expand(
-                -1,
-                z_values.numel(),
-                -1,
-                -1,
-            )
+            u_star_2d = sdd * transverse / denominator
+            u_index_2d = (u_star_2d - u0) / du
+            valid_u_2d = (denominator > 0) & (u_index_2d >= 0) & (u_index_2d <= n_cols - 1)
+            u_norm = (2.0 * u_index_2d / (n_cols - 1) - 1.0).expand(Bv, Bz_act, H, W)
+
+            z_grid = z_sub.view(1, Bz_act, 1, 1)
             v_star = sdd * (z_grid - z_source) / denominator
-
-            u_index = (u_star - u0) / du
             v_index = (v_star - v0) / dv
-            valid_detector = (
-                (denominator > 0)
-                & (u_index >= 0)
-                & (u_index <= int(geometry.detector_cols) - 1)
-                & (v_index >= 0)
-                & (v_index <= int(geometry.detector_rows) - 1)
-            )
+            valid_detector = valid_u_2d & (v_index >= 0) & (v_index <= n_rows - 1)
+            v_norm = 2.0 * v_index / (n_rows - 1) - 1.0
 
-            u_normalized = 2.0 * u_index / (int(geometry.detector_cols) - 1) - 1.0
-            v_normalized = 2.0 * v_index / (int(geometry.detector_rows) - 1) - 1.0
-            grid = torch.stack(
-                (
-                    u_normalized.reshape(-1, y.numel(), x.numel()),
-                    v_normalized.reshape(-1, y.numel(), x.numel()),
-                ),
-                dim=-1,
-            )
-
-            detector = filtered_cpu[view_start:view_end].to(
-                device=device,
-                dtype=dtype,
-            )
-            detector = detector[:, None, :, :].expand(
-                -1,
-                z_values.numel(),
-                -1,
-                -1,
-            )
-            detector = detector.reshape(
-                -1,
-                1,
-                int(geometry.detector_rows),
-                int(geometry.detector_cols),
-            )
+            grid = torch.stack((u_norm, v_norm), dim=-1).reshape(Bv, Bz_act * H, W, 2)
+            det = filtered_cpu[view_start:view_end].to(device=device, dtype=dtype).unsqueeze(1)
             sampled = F.grid_sample(
-                detector,
+                det,
                 grid,
                 mode="bilinear",
                 padding_mode="zeros",
                 align_corners=True,
-            ).reshape(view_end - view_start, z_values.numel(), y.numel(), x.numel())
+            ).reshape(Bv, Bz_act, H, W)
 
             view_window = (
-                (view_indices[:, None] >= window_start[None, :])
-                & (view_indices[:, None] < window_end[None, :])
-            ).view(
-                view_end - view_start,
-                z_values.numel(),
-                1,
-                1,
-            )
-            # Virtual flat detector sits at distance sdd (magnified by sdd / sod
-            # relative to the isocenter plane), so the 360-deg FDK weight carries
-            # 0.5 * sod * sdd / V^2 rather than sdd^2 / V^2.
-            contribution = (
-                sampled
-                * (0.5 * sod * sdd) / (denominator * denominator)
-                * valid_detector
-                * view_window
-            )
-            chunk_reconstruction += contribution.sum(dim=0) * delta_angle
-            del detector, sampled, contribution, grid
+                (view_indices[:, None] >= ws_sub[None, :])
+                & (view_indices[:, None] < we_sub[None, :])
+            ).view(Bv, Bz_act, 1, 1)
+
+            denom_sq = denominator * denominator
+            contribution = sampled * (0.5 * sod * sdd) / denom_sq * valid_detector * view_window
+            accum = contribution.sum(dim=0) * delta_angle
+            if is_contig:
+                chunk_reconstruction[j0:j1] += accum.detach()
+            else:
+                chunk_reconstruction.index_add_(0, idx_t, accum.detach())
+            del det, sampled, contribution, grid
 
         reconstruction[z_start:z_end].copy_(chunk_reconstruction.detach().cpu())
 
@@ -493,6 +634,7 @@ def run_custom_fdk(
     )
     filter_seconds = time.perf_counter() - start_time
 
+    accelerated = bool(getattr(args, "accelerated", False))
     backprojection_start = time.perf_counter()
     reconstruction = backproject_helical_fdk(
         filtered_cpu,
@@ -503,6 +645,7 @@ def run_custom_fdk(
         dtype=dtype,
         z_chunk_size=args.z_chunk_size,
         view_chunk_size=args.fdk_backproject_view_chunk_size,
+        accelerated=accelerated,
     ).numpy()
     backprojection_seconds = time.perf_counter() - backprojection_start
 
@@ -572,6 +715,7 @@ def run_custom_fdk(
              if len(geometry.z_coord) > 1 else float(abs(geometry.phantom_voxel_size_z))),
         ],
         "filter": args.filter_name,
+        "accelerated": accelerated,
         "views_per_turn": int(geometry.projections_per_2pi),
         "raw_reconstruction_min": raw_min,
         "raw_reconstruction_max": raw_max,
@@ -620,6 +764,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--fdk-filter-view-chunk-size", type=int, default=64)
     parser.add_argument("--fdk-backproject-view-chunk-size", type=int, default=8)
     parser.add_argument("--z-chunk-size", type=int, default=4)
+    parser.add_argument(
+        "--accelerated",
+        action="store_true",
+        help=(
+            "Enable opt-in exact active-slice skipping and z-invariant "
+            "transverse hoisting during helical FDK backprojection"
+        ),
+    )
     parser.add_argument("--no-hu-calibration", action="store_true")
     parser.add_argument("--manual-calibration", action="store_true")
     parser.add_argument("--a", type=float, default=None, help="Manual HU slope")

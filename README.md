@@ -50,7 +50,7 @@ We timed each solver once per backend on the same Mayo chest scan. Both PWLS-Hub
 
 CTorch also offers a separable footprint (SF) projector. The timings above use its ray-driven projector and adjoint.
 
-The public iterative commands use diffct. The CTorch adapter and the optimized research build are not included in this release.
+The public iterative commands use diffct. The CTorch adapter is not included in this release. The analytical timings above were measured with the prior research build; equivalent opt-in acceleration (`accelerated=True` / `--accelerated`) is available for Katsevich, KatNet, helical FDK and WFBP ([usage and precision notes](docs/reconstruction.md#opt-in-accelerated-analytical-reconstruction)).
 
 ## Quick start
 

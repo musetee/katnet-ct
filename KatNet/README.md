@@ -88,7 +88,12 @@ reconstruction = model(
 
 `KatNet` accepts a `learnable_hilbert_window` module in its constructor, so it
 can be placed directly inside a larger trainable network. With no learnable
-window, it is the standard unlearned Katsevich reconstruction.
+window, it is the standard unlearned Katsevich reconstruction. Pass
+`accelerated=True` (default `False`) to `KatNet`,
+`katsevich_reconstruct_pipeline`, or `katsevich` to enable opt-in exact
+active-slice skipping, transverse geometry hoisting, and the high-precision
+PI-line angular step; see
+[opt-in accelerated analytical reconstruction](../docs/reconstruction.md#opt-in-accelerated-analytical-reconstruction).
 
 The functional API creates standard layers automatically when they are not
 supplied:

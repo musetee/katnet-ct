@@ -66,10 +66,73 @@ def katsevich_reconstruct_pipeline(
     backproject_lambda_chunk_size=4,
     lambda_range_method="pi_line",
     interp_mode="bilinear",
+    accelerated=False,
 ) -> torch.Tensor:
     """Reconstruct a ``(z, y, x)`` volume with optional caller-supplied PyTorch layers."""
+    if not isinstance(accelerated, bool):
+        raise TypeError("accelerated must be true or false")
+    return _katsevich_reconstruct_pipeline_impl(
+        sinogram=sinogram,
+        geometry=geometry,
+        recon_num=recon_num,
+        device=device,
+        dtype=dtype,
+        cf1_module=cf1_module,
+        cf345_module=cf345_module,
+        backprojection_module=backprojection_module,
+        hu_calibration=hu_calibration,
+        save_dicom_slices=save_dicom_slices,
+        dicom_output_folder=dicom_output_folder,
+        dicom_prefix=dicom_prefix,
+        z_chunk_size=z_chunk_size,
+        cf_batch_size=cf_batch_size,
+        out_dir=out_dir,
+        save_rebin_map=save_rebin_map,
+        stream_filtering=stream_filtering,
+        save_timing_log=save_timing_log,
+        filter_name=filter_name,
+        cf5_col_chunk=cf5_col_chunk,
+        backproject_lambda_chunk_size=backproject_lambda_chunk_size,
+        lambda_range_method=lambda_range_method,
+        interp_mode=interp_mode,
+        accelerated=accelerated,
+        accelerated_override=True if accelerated else None,
+    )
+
+
+def _katsevich_reconstruct_pipeline_impl(
+    sinogram,
+    geometry,
+    recon_num=None,
+    device=None,
+    dtype=torch.float32,
+    cf1_module: DifferentiableCF1Curve | DifferentiableCF1Flat | None = None,
+    cf345_module: CF345MergedModule | None = None,
+    backprojection_module: KatsevichBackprojectionGPU | None = None,
+    hu_calibration=True,
+    save_dicom_slices=False,
+    dicom_output_folder=None,
+    dicom_prefix="recon",
+    z_chunk_size=1,
+    cf_batch_size=256,
+    out_dir=".",
+    save_rebin_map=False,
+    stream_filtering=True,
+    save_timing_log=False,
+    filter_name="none",
+    cf5_col_chunk=128,
+    backproject_lambda_chunk_size=4,
+    lambda_range_method="pi_line",
+    interp_mode="bilinear",
+    accelerated=False,
+    accelerated_override: bool | None = None,
+) -> torch.Tensor:
     if not isinstance(stream_filtering, bool):
         raise TypeError("stream_filtering must be true or false")
+    if not isinstance(accelerated, bool):
+        raise TypeError("accelerated must be true or false")
+    if accelerated_override is not None and not isinstance(accelerated_override, bool):
+        raise TypeError("accelerated must be true or false")
     dev = torch.device(sinogram.device if device is None else device)
     out_dtype = sinogram.dtype if dtype is None else dtype
     recon_num = int(len(geometry.z_coord)) if recon_num is None else int(recon_num)
@@ -103,6 +166,7 @@ def katsevich_reconstruct_pipeline(
             backproject_lambda_chunk_size=int(backproject_lambda_chunk_size),
             lambda_range_method=str(lambda_range_method),
             interp_mode=str(interp_mode),
+            accelerated=accelerated,
         ).to(dev)
 
     _sync_if_cuda(dev)
@@ -248,6 +312,24 @@ def katsevich_reconstruct_pipeline(
     flip_x = bool(getattr(geometry, "flip_x_direction", False))
     chunk_outputs: list[torch.Tensor] = []
 
+    can_pass_bp_accelerated = (
+        isinstance(backprojection_module, KatsevichBackprojectionGPU)
+        and type(backprojection_module).forward is KatsevichBackprojectionGPU.forward
+    )
+    use_bp_accelerated_kwarg = (
+        accelerated_override is not None and can_pass_bp_accelerated
+    )
+    if (
+        accelerated_override is not None
+        and not can_pass_bp_accelerated
+        and bool(getattr(backprojection_module, "accelerated", False)) != accelerated_override
+    ):
+        logger.info(
+            "Custom backprojection_module overrides forward(); preserving the "
+            "caller-supplied module without overriding accelerated=%s",
+            accelerated_override,
+        )
+
     for z_start in tqdm(
         range(0, Nz, z_step),
         desc="z chunks",
@@ -255,6 +337,9 @@ def katsevich_reconstruct_pipeline(
     ):
         z_end = min(z_start + z_step, Nz)
         z_chunk = z[z_start:z_end]
+        bp_extra = (
+            {"accelerated": accelerated_override} if use_bp_accelerated_kwarg else {}
+        )
         f_chunk = backprojection_module(
             g_filtered=g_filtered_all,
             g_filtered_provider=g_filtered_provider,
@@ -285,6 +370,7 @@ def katsevich_reconstruct_pipeline(
             dy=dy,
             td_mask=plan.td_mask,
             device=dev,
+            **bp_extra,
         )
         if hu_calibration:
             f_chunk = 1000.0 * (f_chunk - geometry.hu_factor) / geometry.hu_factor

@@ -31,7 +31,14 @@ class PiLineIndexTheta:
       (``delta_s < 0``) view trajectories produce identical weights.
     """
 
-    def __init__(self, theta_t: torch.Tensor, s_b_p: torch.Tensor, s_t_p: torch.Tensor):
+    def __init__(
+        self,
+        theta_t: torch.Tensor,
+        s_b_p: torch.Tensor,
+        s_t_p: torch.Tensor,
+        *,
+        step: float | None = None,
+    ):
         if theta_t.ndim != 1 or theta_t.numel() < 2:
             raise ValueError("theta_t must be a 1-D tensor with at least 2 elements")
         if s_b_p.shape != s_t_p.shape or s_b_p.ndim != 3:
@@ -40,7 +47,13 @@ class PiLineIndexTheta:
         self.s_b_p = s_b_p
         self.s_t_p = s_t_p
         self.delta_theta = theta_t[1] - theta_t[0]
-        self.step = torch.abs(self.delta_theta)
+        if step is None:
+            self.step = torch.abs(self.delta_theta)
+        else:
+            step_f = abs(float(step))
+            if not (math.isfinite(step_f) and step_f > 0.0):
+                raise ValueError(f"step must be finite and nonzero, got {step!r}")
+            self.step = torch.tensor(step_f, device=theta_t.device, dtype=theta_t.dtype)
         if float(self.step.item()) <= 0.0:
             raise ValueError("theta_t must have a nonzero angular step")
         self.theta0 = theta_t[0]
@@ -288,9 +301,18 @@ def find_lambda_range_by_pi_line(
     margin: int = 1,
     tol: float = 1e-6,
     maxiter: int = 40,
+    *,
+    exact_step: bool = False,
 ) -> Tuple[int, int, PiLineIndexTheta]:
-    """Solve exact PI-line endpoints ``[s_b, s_t]`` for every voxel on ``(H, W, D)``."""
+    """Solve exact PI-line endpoints ``[s_b, s_t]`` for every voxel on ``(H, W, D)``.
+
+    When ``exact_step=True``, ``PiLineIndexTheta`` uses ``abs(float(delta_s))``
+    as its Voronoi cell width rather than subtracting two quantized adjacent
+    entries of ``theta_all``.
+    """
     del lambda_0  # View range is derived directly from theta_all[0] and delta_s.
+    if not isinstance(exact_step, bool):
+        raise TypeError("exact_step must be true or false")
     eps = 1e-8
     R_f, h_f, ds_f = float(R), float(h), float(delta_s)
     if not (math.isfinite(R_f) and R_f > 0.0 and math.isfinite(h_f) and h_f != 0.0):
@@ -370,7 +392,12 @@ def find_lambda_range_by_pi_line(
             f"[{float(theta_full.min().item()):.3f}, {float(theta_full.max().item()):.3f}])"
         )
 
-    index_theta = PiLineIndexTheta(theta_t=theta_t, s_b_p=s_b, s_t_p=s_t)
+    index_theta = PiLineIndexTheta(
+        theta_t=theta_t,
+        s_b_p=s_b,
+        s_t_p=s_t,
+        step=abs(ds_f) if exact_step else None,
+    )
     return lambda_start_idx, lambda_end_idx, index_theta
 
 

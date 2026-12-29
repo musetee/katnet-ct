@@ -14,6 +14,7 @@ To compare filters while sharing the rebinning step::
 
 from __future__ import annotations
 
+import logging
 import math
 from types import SimpleNamespace
 
@@ -21,8 +22,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from KatNet.baseline.recon_wfbp import _ramp_filter_1d, ascending_view_order
+from KatNet.baseline.recon_wfbp import (
+    _ramp_filter_1d,
+    _wfbp_pruning_parameters,
+    ascending_view_order,
+    wfbp_active_half_turn_indices,
+)
 
+logger = logging.getLogger(__name__)
 RAMP_VIEW_CHUNK = 256
 
 
@@ -131,8 +138,11 @@ def ramp_filter_to_cpu(rebinned, *, window, device="cpu"):
 
 @torch.no_grad()
 def backproject_wfbp(g_filt, rebinned, *, device="cpu", q_param=0.6, z_chunk_size=4,
-                     theta_chunk_size=16, fov_check_radius_mm=90.0, fov_check_z_half_mm=24.0):
+                     theta_chunk_size=16, fov_check_radius_mm=90.0, fov_check_z_half_mm=24.0,
+                     accelerated=False):
     """Step C of the reference with ``g_filt`` on the CPU. Returns ``(volume, missing_frac)``."""
+    if not isinstance(accelerated, bool):
+        raise TypeError("accelerated must be true or false")
     dev = torch.device(device)
     _check_chunks(z_chunk_size, theta_chunk_size)
     geom = rebinned.geom
@@ -150,16 +160,41 @@ def backproject_wfbp(g_filt, rebinned, *, device="cpu", q_param=0.6, z_chunk_siz
     t_max, dt_mm = rebinned.t_max, rebinned.dt_mm
     theta_grid = torch.as_tensor(phi_src, device=dev, dtype=torch.float64)
 
-    x_t = torch.as_tensor(np.asarray(geom.x_coord, dtype=np.float64), device=dev, dtype=torch.float32)
-    y_t = torch.as_tensor(np.asarray(geom.y_coord, dtype=np.float64), device=dev, dtype=torch.float32)
-    z_t = torch.as_tensor(np.asarray(geom.z_coord, dtype=np.float64), device=dev, dtype=torch.float32)
+    x_np = np.asarray(geom.x_coord, dtype=np.float64)
+    y_np = np.asarray(geom.y_coord, dtype=np.float64)
+    z_np = np.asarray(geom.z_coord, dtype=np.float64)
+    x_t = torch.as_tensor(x_np, device=dev, dtype=torch.float32)
+    y_t = torch.as_tensor(y_np, device=dev, dtype=torch.float32)
+    z_t = torch.as_tensor(z_np, device=dev, dtype=torch.float32)
     D, H, W = int(z_t.numel()), int(y_t.numel()), int(x_t.numel())
     yy, xx = torch.meshgrid(y_t, x_t, indexing="ij")
     fov_xy = (xx * xx + yy * yy) <= (fov_check_radius_mm ** 2)
 
     half_det_w = 0.5 * (n_rows - 1) * dw_mm
     w_min = float(row_mm[0])
+    w_max = float(row_mm[-1])
     z_intercept = float(zs_src[0] - turn_z * phi_src[0])
+
+    pruning_params = None
+    if accelerated:
+        pruning_params = _wfbp_pruning_parameters(
+            x_np,
+            y_np,
+            z_np,
+            phi_src,
+            sod=sod,
+            sdd=sdd,
+            turn_z=turn_z,
+            z_intercept=z_intercept,
+            half_det_w=half_det_w,
+            w_min=w_min,
+            w_max=w_max,
+        )
+        if pruning_params is None:
+            logger.info(
+                "Opt-in WFBP half-turn pruning is not safe for this geometry "
+                "or voxel grid; falling back to evaluating all half-turns"
+            )
 
     n_k_max = (n_theta + n_half - 1) // n_half
     out_vol = torch.zeros((D, H, W), dtype=torch.float32)     # CPU
@@ -170,6 +205,8 @@ def backproject_wfbp(g_filt, rebinned, *, device="cpu", q_param=0.6, z_chunk_siz
         z1 = min(z0 + z_chunk_size, D)
         z_sub = z_t[z0:z1]
         Bz = z1 - z0
+        z_sub_min = float(np.min(z_np[z0:z1]))
+        z_sub_max = float(np.max(z_np[z0:z1]))
         fov_z = z_sub.abs() <= fov_check_z_half_mm
         fov_mask = fov_z[:, None, None] & fov_xy[None, :, :]
         fov_voxels = int(fov_mask.sum().item())
@@ -182,7 +219,25 @@ def backproject_wfbp(g_filt, rebinned, *, device="cpu", q_param=0.6, z_chunk_siz
             num = torch.zeros((B_th, Bz, H, W), device=dev, dtype=torch.float32)
             den = torch.zeros((B_th, Bz, H, W), device=dev, dtype=torch.float32)
 
-            for k in range(n_k_max):
+            if pruning_params is not None:
+                alpha_max, z_cone_margin = pruning_params
+                k_indices = wfbp_active_half_turn_indices(
+                    z_sub_min=z_sub_min,
+                    z_sub_max=z_sub_max,
+                    theta_grid_np=phi_src,
+                    n_half=n_half,
+                    n_k_max=n_k_max,
+                    b0=b0,
+                    b1=b1,
+                    z_intercept=z_intercept,
+                    turn_z=turn_z,
+                    alpha_max=alpha_max,
+                    z_cone_margin=z_cone_margin,
+                )
+            else:
+                k_indices = range(n_k_max)
+
+            for k in k_indices:
                 th_idx = base_idx + k * n_half
                 in_range = th_idx < n_theta
                 if not bool(in_range.any()):
@@ -253,28 +308,30 @@ def backproject_wfbp(g_filt, rebinned, *, device="cpu", q_param=0.6, z_chunk_siz
 
 
 def ramp_and_backproject_wfbp(rebinned, *, window, q_param=0.6, device="cpu", z_chunk_size=4,
-                              theta_chunk_size=16, **fov):
+                              theta_chunk_size=16, accelerated=False, **fov):
     """Steps B + C for one ramp window on an already rebinned scan."""
     g_filt = ramp_filter_to_cpu(rebinned, window=window, device=device)
     try:
         return backproject_wfbp(g_filt, rebinned, device=device, q_param=q_param,
                                 z_chunk_size=z_chunk_size, theta_chunk_size=theta_chunk_size,
-                                **fov)
+                                accelerated=accelerated, **fov)
     finally:
         del g_filt
 
 
 def wfbp_reconstruct_lowmem(sinogram, geometry, *, device="cpu", q_param=0.6,
                             window="shepp-logan", row_chunk_size=16, z_chunk_size=4,
-                            theta_chunk_size=16, **fov):
+                            theta_chunk_size=16, accelerated=False, **fov):
     """Reconstruct ascending or descending scans, returning (volume_mu, missing_frac).
 
     The float32 output array has shape (z, y, x) in inverse mm. The second
     value is the fraction of voxel and base-angle pairs with no coverage
     in the check region defined by fov_check_radius_mm and fov_check_z_half_mm.
-    Use window="none" for Ram-Lak or "hann" for Hann apodization.
+    Use window="none" for Ram-Lak or "hann" for Hann apodization. Pass
+    ``accelerated=True`` to skip provably inactive half-turns.
     """
     rebinned = wedge_rebin_to_cpu(sinogram, geometry, device, row_chunk_size=row_chunk_size)
     return ramp_and_backproject_wfbp(rebinned, window=window, q_param=q_param, device=device,
                                      z_chunk_size=z_chunk_size,
-                                     theta_chunk_size=theta_chunk_size, **fov)
+                                     theta_chunk_size=theta_chunk_size,
+                                     accelerated=accelerated, **fov)

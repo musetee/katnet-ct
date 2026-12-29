@@ -57,6 +57,42 @@ Here `none` disables the optional window. CB-SSRB + FBP, helical FDK and WFBP st
 
 For a smaller output, add `slice_range: [51, 60]` under `defaults` if the scan has at least 60 slices. The [slice range](../KatNet/baseline/recon_batch_slice_range.md) is one-based and inclusive. Use a fresh output directory when changing the range or filtering settings.
 
+### Opt-in accelerated analytical reconstruction
+
+Katsevich, KatNet, helical FDK and WFBP preserve their default numerical paths (`accelerated=False`). To enable the opt-in support-preserving acceleration, pass `accelerated=True` in Python, `--accelerated` on the standalone CLI (`recon_kat`, `recon_fdk`, `recon_wfbp`), or `accelerated: true` under `defaults` in `recon_batch` YAML.
+
+- **Katsevich and KatNet** (`KatNet`, `katsevich_reconstruct_pipeline`, `katsevich`, `KatNet.baseline.recon_kat`): skip z-slices whose exact PI-line interval does not overlap the active view subchunk, hoist z-independent transverse detector coordinates, avoid duplicating detector planes across slices in `grid_sample`, and preserve autograd through projections, learned windows and axial offsets. Unsupported configurations (such as `lambda_range_method="approx_pi_line"` or `"td_window"`, or a custom `backproject_fn`) fall back explicitly to the standard unpruned loop.
+- **PI-line angular step precision**: in the opt-in PI-line path, the Voronoi angular cell width is taken directly from the original high-precision increment `abs(float(delta_s))` instead of subtracting two adjacent float32 stored view angles. At large cumulative angles this avoids float32 ULP step quantization across z-chunk origins; default `accelerated=False` keeps the unmodified baseline behavior.
+- **Helical FDK** (`KatNet.baseline.recon_fdk.backproject_helical_fdk`, `recon_fdk`): skips slices outside each view subchunk's sliding 360-degree window and hoists transverse detector coordinates while preserving detector bounds and weights.
+- **WFBP** (`KatNet.baseline.recon_wfbp.reconstruct_stierstorfer_wfbp`, `KatNet.baseline.wfbp_lowmem.wfbp_reconstruct_lowmem`, `recon_wfbp`): skips half-turns whose conservative cone-beam axial envelope cannot reach the active z-chunk, preserving both Ram-Lak and Hann filters, Stierstorfer redundancy denominators and missing-coverage accounting. Grids extending to or beyond the source radius fall back explicitly to evaluating all half-turns.
+
+Actual runtime depends on scan dimensions, chunk sizes and hardware; the RTX A6000 table in the README refers to the prior research build.
+
+Reproducible CPU synthetic comparison (`accelerated=False` vs `accelerated=True` across Katsevich, helical FDK and WFBP):
+
+```bash
+python - <<'PY'
+import torch
+from docs.phantom_gallery import scan
+from KatNet import katsevich_reconstruct_pipeline
+from KatNet.baseline.recon_fdk import backproject_helical_fdk, filter_all_projections
+from KatNet.baseline.recon_wfbp import reconstruct_stierstorfer_wfbp
+
+sino, geom, _ = scan()
+sino_t = torch.from_numpy(sino)
+kat_def = katsevich_reconstruct_pipeline(sino_t, geom, device="cpu", hu_calibration=False, filter_name="none")
+kat_acc = katsevich_reconstruct_pipeline(sino_t, geom, device="cpu", hu_calibration=False, filter_name="none", accelerated=True)
+flat = filter_all_projections(sino, geom, device=torch.device("cpu"), dtype=torch.float32, filter_name="ram-lak", view_chunk_size=64)
+fdk_def = backproject_helical_fdk(*flat, geom, device=torch.device("cpu"), dtype=torch.float32, z_chunk_size=1, view_chunk_size=32)
+fdk_acc = backproject_helical_fdk(*flat, geom, device=torch.device("cpu"), dtype=torch.float32, z_chunk_size=1, view_chunk_size=32, accelerated=True)
+wfbp_def, mf_def = reconstruct_stierstorfer_wfbp(sino, geom, window="ram-lak", theta_chunk_size=16)
+wfbp_acc, mf_acc = reconstruct_stierstorfer_wfbp(sino, geom, window="ram-lak", theta_chunk_size=16, accelerated=True)
+print("Katsevich max|diff|:", float((kat_acc - kat_def).abs().max()))
+print("Helical FDK max|diff|:", float((fdk_acc - fdk_def).abs().max()))
+print("WFBP max|diff|:", float(abs(wfbp_acc - wfbp_def).max()), "missing_frac diff:", abs(mf_acc - mf_def))
+PY
+```
+
 ### Reading the Katsevich pipeline
 
 The [pipeline figure](assets/katsevich-pipeline.png) shows a new reconstruction of the [Mayo Clinic liver slice](../README.md#reconstruction-gallery) using the current code. Both sinograms show row 33 of the 64-row detector over one rotation centered on the slice. The 736 channels run horizontally and the 2,304 views run vertically.

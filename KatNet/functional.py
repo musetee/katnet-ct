@@ -42,6 +42,7 @@ def katsevich(
     backproject_chunk_size=4,
     psi_samples=None,
     interp_mode="bilinear",
+    accelerated=False,
     device=None,
     dtype=None,
 ) -> torch.Tensor:
@@ -49,7 +50,12 @@ def katsevich(
 
     Returns a ``(D, H, W)`` volume with ``out[d, h, w] = f(x_w, y_h, z_d)``,
     differentiable with respect to ``sinogram`` and any callable ``window``.
+    Set ``accelerated=True`` to opt into exact active-slice skipping,
+    z-invariant transverse hoisting, and the high-precision PI-line angular
+    step when ``lambda_range='pi_line'``.
     """
+    if not isinstance(accelerated, bool):
+        raise TypeError("accelerated must be true or false")
     dev = torch.device(sinogram.device if device is None else device)
     sinogram_t = torch.as_tensor(sinogram).to(device=dev)
     out_dtype = torch.float32 if dtype is None else dtype
@@ -194,6 +200,7 @@ def katsevich(
             backproject_lambda_chunk_size=backproject_chunk_size,
             g_filtered_provider=cached_provider,
             interp_mode=interp_mode,
+            accelerated=accelerated,
         )
         z_chunks.append(f_chunk)
 

@@ -8,7 +8,7 @@ from typing import Any
 import torch
 from torch import nn
 
-from .katnet_main import katsevich_reconstruct_pipeline
+from .katnet_main import _katsevich_reconstruct_pipeline_impl
 from .layers import (
     CF345MergedModule,
     DifferentiableCF1Curve,
@@ -29,10 +29,14 @@ class KatNet(nn.Module):
         dtype: torch.dtype = torch.float32,
         learnable_hilbert_window: nn.Module | None = None,
         cf1_module: nn.Module | None = None,
+        accelerated: bool = False,
     ) -> None:
         super().__init__()
+        if not isinstance(accelerated, bool):
+            raise TypeError("accelerated must be true or false")
         self.filter_name = str(filter_name)
         self.dtype = dtype
+        self.accelerated = accelerated
         self.cf1 = (
             DifferentiableCF1Curve() if cf1_module is None else cf1_module
         )
@@ -45,6 +49,7 @@ class KatNet(nn.Module):
         self.backprojection = KatsevichBackprojectionGPU(
             backproject_lambda_chunk_size=int(backproject_lambda_chunk_size),
             lambda_range_method=str(lambda_range_method),
+            accelerated=accelerated,
         )
 
     def forward(
@@ -61,9 +66,14 @@ class KatNet(nn.Module):
         save_rebin_map: bool = False,
         save_timing_log: bool = False,
         out_dir: str | Path = ".",
+        accelerated: bool | None = None,
     ) -> torch.Tensor:
         """Return a ``(z, y, x)`` reconstruction while preserving autograd."""
-        return katsevich_reconstruct_pipeline(
+        default_accelerated = bool(getattr(self, "accelerated", False))
+        use_accelerated = default_accelerated if accelerated is None else accelerated
+        if not isinstance(use_accelerated, bool):
+            raise TypeError("accelerated must be true or false")
+        return _katsevich_reconstruct_pipeline_impl(
             sinogram=sinogram,
             geometry=geometry,
             recon_num=recon_num,
@@ -81,4 +91,6 @@ class KatNet(nn.Module):
             save_rebin_map=bool(save_rebin_map),
             stream_filtering=bool(stream_filtering),
             save_timing_log=bool(save_timing_log),
+            accelerated=use_accelerated,
+            accelerated_override=use_accelerated if accelerated is not None else None,
         )

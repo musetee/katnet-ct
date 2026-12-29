@@ -76,6 +76,7 @@ RECON_DEFAULTS: dict[str, Any] = {
     "wfbp_q": 0.6, "wfbp_z_chunk_size": 16, "wfbp_theta_chunk_size": 64,
     "cf_batch_size": 256, "backproject_lambda_chunk_size": 128, "z_chunk_size": 4, 
     "lambda_range_method": "pi_line", "stream_filtering": False,
+    "accelerated": False,
     "ffs": "nominal",
 }
 CASE_METADATA_KEYS = {"patient_id", "dose", "slice_thickness", "kernel"}
@@ -109,6 +110,8 @@ def prepare_case(case: Mapping[str, Any], defaults: Mapping[str, Any]) -> tuple[
         validate_slice_range({"slice_range": args.slice_range})
     if not isinstance(args.stream_filtering, bool):
         raise ValueError("stream_filtering must be true or false")
+    if not isinstance(args.accelerated, bool):
+        raise ValueError("accelerated must be true or false")
     calibration_info = hu_calibration_settings(args)
     if calibration_info["method"] == "manual-linear":
         args.a = calibration_info["a"]
@@ -546,6 +549,7 @@ def describe_case(args: SimpleNamespace, methods: set[str]) -> str:
         f"methods={','.join(sorted(methods))}, "
         f"projection downsample={args.projection_downsample_factor}, "
         f"stream filtering={args.stream_filtering}, "
+        f"accelerated={args.accelerated}, "
         f"slice range (1-based inclusive)={getattr(args, 'slice_range', None)}, "
         f"HU calibration={calibration}"
     )

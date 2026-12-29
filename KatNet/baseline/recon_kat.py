@@ -66,6 +66,7 @@ def reconstruct_volume(
         backproject_lambda_chunk_size=args.backproject_lambda_chunk_size,
         lambda_range_method=args.lambda_range_method,
         dtype=dtype,
+        accelerated=bool(getattr(args, "accelerated", False)),
     ).to(device).eval()
     recon = None
     with torch.inference_mode():
@@ -211,6 +212,14 @@ def parse_args() -> argparse.Namespace:
         choices=["pi_line", "approx_pi_line", "td_window"],
         default="pi_line",
         help="Method to determine lambda range for backprojection",
+    )
+    parser.add_argument(
+        "--accelerated",
+        action="store_true",
+        help=(
+            "Enable opt-in exact active-slice skipping, z-invariant transverse "
+            "hoisting, and the high-precision PI-line angular step"
+        ),
     )
     parser.add_argument("--no-hu-calibration", action="store_true")
     parser.add_argument("--manual-calibration", action="store_true")
